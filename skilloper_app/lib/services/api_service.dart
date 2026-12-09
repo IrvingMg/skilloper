@@ -5,8 +5,10 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../constants/api_endpoints.dart';
+import '../models/admin_user.dart';
 import '../models/attempt.dart';
 import '../models/collection.dart';
+import '../models/generation.dart';
 import '../models/pagination.dart';
 import '../models/quiz.dart';
 import 'api_config.dart';
@@ -284,7 +286,11 @@ class ApiService {
     }
   }
 
-  Future<QuizSummary?> importQuiz(List<int> fileBytes, String fileName) async {
+  /// Converts and validates an import file without saving it; returns the Draft JSON.
+  Future<Map<String, dynamic>> dryRunImport(
+    List<int> fileBytes,
+    String fileName,
+  ) async {
     if (fileBytes.isEmpty) {
       throw const ApiException('File is empty - validation failed');
     }
@@ -294,7 +300,7 @@ class ApiService {
     }
 
     try {
-      final uri = Uri.parse('$baseUrl${ApiEndpoints.quizzes}');
+      final uri = Uri.parse('$baseUrl${ApiEndpoints.quizzes}?dry_run=true');
 
       // Helper to create and send the multipart request
       Future<http.StreamedResponse> sendRequest() async {
@@ -328,9 +334,7 @@ class ApiService {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final responseBody = await response.stream.bytesToString();
-        final Map<String, dynamic> data =
-            json.decode(responseBody) as Map<String, dynamic>;
-        return QuizSummary.fromJson(data);
+        return json.decode(responseBody) as Map<String, dynamic>;
       } else {
         final responseBody = await response.stream.bytesToString();
         String? errorMessage;
@@ -809,6 +813,171 @@ class ApiService {
       rethrow;
     } on Exception catch (e) {
       throw _handleException(e, 'validate answer');
+    }
+  }
+
+  Future<void> setRating(
+    int quizId,
+    int questionId,
+    String rating, {
+    String? reason,
+  }) async {
+    try {
+      final response = await _authenticatedPut(
+        Uri.parse('$baseUrl${ApiEndpoints.questionRating(quizId, questionId)}'),
+        body: json.encode({
+          'rating': rating,
+          if (reason != null && reason.trim().isNotEmpty) 'reason': reason,
+        }),
+      );
+      _handleHttpResponse(response, 'save rating');
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'save rating');
+    }
+  }
+
+  Future<void> clearRating(int quizId, int questionId) async {
+    try {
+      final response = await _authenticatedDelete(
+        Uri.parse('$baseUrl${ApiEndpoints.questionRating(quizId, questionId)}'),
+      );
+      _handleHttpResponse(response, 'clear rating');
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'clear rating');
+    }
+  }
+
+  /// Fetches the current user and refreshes the cached copy (e.g. generation access).
+  Future<User> refreshCurrentUser() async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse('$baseUrl${ApiEndpoints.usersMe}'),
+      );
+      _handleHttpResponse(response, 'load user');
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      await _authService.updateCurrentUser(data);
+      return User.fromJson(data);
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load user');
+    }
+  }
+
+  Future<List<AdminUser>> getUsers() async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse('$baseUrl${ApiEndpoints.users}'),
+      );
+      _handleHttpResponse(response, 'load users');
+      return (json.decode(response.body) as List<dynamic>)
+          .map((u) => AdminUser.fromJson(u as Map<String, dynamic>))
+          .toList();
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load users');
+    }
+  }
+
+  Future<AdminUser> setCanGenerate(int userId, bool canGenerate) async {
+    try {
+      final response = await _authenticatedPatch(
+        Uri.parse('$baseUrl${ApiEndpoints.user(userId)}'),
+        body: json.encode({'can_generate': canGenerate}),
+      );
+      _handleHttpResponse(response, 'update user');
+      return AdminUser.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'update user');
+    }
+  }
+
+  /// Starts a Generation; see `POST /generations` for the body forms.
+  Future<Generation> startGeneration(Map<String, dynamic> body) async {
+    try {
+      final response = await _authenticatedPost(
+        Uri.parse('$baseUrl${ApiEndpoints.generations}'),
+        body: json.encode(body),
+      );
+      _handleHttpResponse(response, 'start generation');
+      return Generation.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'start generation');
+    }
+  }
+
+  Future<Generation> getGeneration(int id) async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse('$baseUrl${ApiEndpoints.generation(id)}'),
+      );
+      _handleHttpResponse(response, 'load generation');
+      return Generation.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load generation');
+    }
+  }
+
+  /// Polls a Generation until it is no longer pending.
+  Future<Generation> waitForGeneration(
+    int id, {
+    Duration interval = const Duration(seconds: 2),
+  }) async {
+    while (true) {
+      final generation = await getGeneration(id);
+      if (!generation.isPending) return generation;
+      await Future<void>.delayed(interval);
+    }
+  }
+
+  /// The most recent completed, unsaved new-quiz Generation, if any.
+  Future<Generation?> findResumableGeneration() async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse(
+          '$baseUrl${ApiEndpoints.generations}?kind=new&status=completed&saved=false',
+        ),
+      );
+      _handleHttpResponse(response, 'load generations');
+      final list = json.decode(response.body) as List<dynamic>;
+      if (list.isEmpty) return null;
+      return await getGeneration(
+        (list.first as Map<String, dynamic>)['id'] as int,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load generations');
+    }
+  }
+
+  Future<void> discardGeneration(int id) async {
+    try {
+      final response = await _authenticatedDelete(
+        Uri.parse('$baseUrl${ApiEndpoints.generation(id)}'),
+      );
+      _handleHttpResponse(response, 'discard generation');
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'discard generation');
     }
   }
 }

@@ -1,13 +1,71 @@
 import 'package:flutter/material.dart';
 
+import '../models/draft_quiz.dart';
+import '../models/generation.dart';
+import '../services/api_service.dart';
+import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
+import '../utils/date_formatter.dart';
+import '../utils/snackbar_helper.dart';
 import '../widgets/floating_page_header.dart';
 import 'create_quiz/create_quiz_screen.dart';
 import 'import_screen.dart';
 
-class AddQuizScreen extends StatelessWidget {
+class AddQuizScreen extends StatefulWidget {
   const AddQuizScreen({super.key});
+
+  @override
+  State<AddQuizScreen> createState() => _AddQuizScreenState();
+}
+
+enum _ResumeChoice { resume, discard, startNew }
+
+class _AddQuizScreenState extends State<AddQuizScreen> {
+  final ApiService _apiService = ApiService();
+  bool _canGenerate = AuthService().currentUser?.canGenerate ?? false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshAccess();
+  }
+
+  Future<void> _refreshAccess() async {
+    try {
+      final user = await _apiService.refreshCurrentUser();
+      if (mounted) setState(() => _canGenerate = user.canGenerate);
+    } on Exception {
+      // Keep the cached value; the server checks access anyway.
+    }
+  }
+
+  List<Widget> _optionCards(BuildContext context) {
+    return [
+      _OptionCard(
+        icon: Icons.edit_note,
+        title: 'Build',
+        description: 'Build questions one at a time with the wizard',
+        color: AppColors.primary,
+        onTap: () => _open(const CreateQuizScreen()),
+      ),
+      _OptionCard(
+        icon: Icons.upload_file,
+        title: 'Import',
+        description: 'Paste JSON or upload a file, then review it',
+        color: AppColors.info,
+        onTap: () => _open(const ImportScreen()),
+      ),
+      if (_canGenerate)
+        _OptionCard(
+          icon: Icons.auto_awesome,
+          title: 'Generate',
+          description: 'Write questions from your study notes with AI',
+          color: AppColors.success,
+          onTap: _startGenerate,
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,7 +78,7 @@ class AddQuizScreen extends StatelessWidget {
               floating: true,
               delegate: FloatingPageHeaderDelegate(
                 title: 'New Quiz',
-                subtitle: 'Build from scratch or import from your study notes',
+                subtitle: 'Build, import or generate from your study notes',
                 icon: Icons.add_circle_outline,
               ),
             ),
@@ -33,6 +91,7 @@ class AddQuizScreen extends StatelessWidget {
               sliver: SliverLayoutBuilder(
                 builder: (context, constraints) {
                   final isWide = constraints.crossAxisExtent > 500;
+                  final cards = _optionCards(context);
 
                   if (isWide) {
                     return SliverFillRemaining(
@@ -42,27 +101,11 @@ class AddQuizScreen extends StatelessWidget {
                           Expanded(
                             child: Row(
                               children: [
-                                Expanded(
-                                  child: _OptionCard(
-                                    icon: Icons.edit_note,
-                                    title: 'Build',
-                                    description:
-                                        'Build questions one at a time with the wizard',
-                                    color: AppColors.primary,
-                                    onTap: () => _navigateToCreate(context),
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.lg),
-                                Expanded(
-                                  child: _OptionCard(
-                                    icon: Icons.upload_file,
-                                    title: 'Import',
-                                    description:
-                                        'Paste JSON or upload a file from your notes',
-                                    color: AppColors.info,
-                                    onTap: () => _navigateToImport(context),
-                                  ),
-                                ),
+                                for (var i = 0; i < cards.length; i++) ...[
+                                  if (i > 0)
+                                    const SizedBox(width: AppSpacing.lg),
+                                  Expanded(child: cards[i]),
+                                ],
                               ],
                             ),
                           ),
@@ -75,30 +118,13 @@ class AddQuizScreen extends StatelessWidget {
                   } else {
                     return SliverList(
                       delegate: SliverChildListDelegate([
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 180),
-                          child: _OptionCard(
-                            icon: Icons.edit_note,
-                            title: 'Build',
-                            description:
-                                'Build questions one at a time with the wizard',
-                            color: AppColors.primary,
-                            onTap: () => _navigateToCreate(context),
+                        for (final card in cards) ...[
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 180),
+                            child: card,
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 180),
-                          child: _OptionCard(
-                            icon: Icons.upload_file,
-                            title: 'Import',
-                            description:
-                                'Paste JSON or upload a file from your notes',
-                            color: AppColors.info,
-                            onTap: () => _navigateToImport(context),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
                         const _TipBanner(),
                         const SizedBox(height: AppSpacing.lg),
                       ]),
@@ -113,18 +139,73 @@ class AddQuizScreen extends StatelessWidget {
     );
   }
 
-  void _navigateToCreate(BuildContext context) {
+  void _open(Widget screen) {
     Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (context) => const CreateQuizScreen()),
+      MaterialPageRoute<void>(builder: (context) => screen),
     );
   }
 
-  void _navigateToImport(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (context) => const ImportScreen()),
+  Future<void> _startGenerate() async {
+    Generation? resumable;
+    try {
+      resumable = await _apiService.findResumableGeneration();
+    } on Exception catch (e) {
+      if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
+      return;
+    }
+    if (!mounted) return;
+
+    if (resumable == null) {
+      _open(const CreateQuizScreen(generate: true));
+      return;
+    }
+
+    final choice = await showDialog<_ResumeChoice>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Unsaved generated quiz'),
+        content: Text(
+          'You have ${resumable!.draftQuestions.length} generated questions from '
+          '${formatRelativeDate(resumable.createdAt)} that were never saved. '
+          'Resume reviewing them, or discard them?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, _ResumeChoice.discard),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Discard'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, _ResumeChoice.startNew),
+            child: const Text('Start new'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, _ResumeChoice.resume),
+            child: const Text('Resume'),
+          ),
+        ],
+      ),
     );
+    if (!mounted || choice == null) return;
+
+    switch (choice) {
+      case _ResumeChoice.resume:
+        final draft = DraftQuiz.fromDraftJson(resumable.draft ?? const {})
+          ..generationId = resumable.id;
+        _open(CreateQuizScreen(initialDraft: draft, generate: true));
+      case _ResumeChoice.discard:
+        try {
+          await _apiService.discardGeneration(resumable.id);
+          if (mounted) _open(const CreateQuizScreen(generate: true));
+        } on Exception catch (e) {
+          if (mounted) {
+            showErrorSnackBar(context, formatErrorMessage(e.toString()));
+          }
+        }
+      case _ResumeChoice.startNew:
+        _open(const CreateQuizScreen(generate: true));
+    }
   }
 }
 

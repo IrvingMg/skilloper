@@ -12,6 +12,8 @@ class Question {
   final List<String>? alternativeQuestions;
   final List<String>? extraOptions;
   final List<List<String>>? optionVariants;
+  final String? rating;
+  final String? ratingReason;
 
   const Question({
     required this.id,
@@ -25,6 +27,8 @@ class Question {
     this.alternativeQuestions,
     this.extraOptions,
     this.optionVariants,
+    this.rating,
+    this.ratingReason,
   });
 
   factory Question.fromJson(Map<String, dynamic> json) {
@@ -62,6 +66,8 @@ class Question {
                 .map((v) => List<String>.from(v as List))
                 .toList()
           : null,
+      rating: json['rating'] as String?,
+      ratingReason: json['rating_reason'] as String?,
     );
   }
 
@@ -166,6 +172,7 @@ class Quiz {
   final DateTime createdAt;
   final DateTime updatedAt;
   final List<Question> questions;
+  final bool hasStudyNotes;
 
   const Quiz({
     required this.id,
@@ -176,6 +183,7 @@ class Quiz {
     required this.createdAt,
     required this.updatedAt,
     required this.questions,
+    this.hasStudyNotes = false,
   });
 
   factory Quiz.fromJson(Map<String, dynamic> json) {
@@ -211,6 +219,7 @@ class Quiz {
       questions: (questions as List)
           .map((q) => Question.fromJson(q as Map<String, dynamic>))
           .toList(),
+      hasStudyNotes: json['has_study_notes'] as bool? ?? false,
     );
   }
 

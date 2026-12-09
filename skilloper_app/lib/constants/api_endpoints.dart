@@ -7,6 +7,12 @@ class ApiEndpoints {
   static const String quizSummaries = '/quizzes/summaries';
   static String quiz(int id) => '/quizzes/$id';
   static String quizCollection(int id) => '/quizzes/$id/collection';
+  static String questionRating(int quizId, int questionId) =>
+      '/quizzes/$quizId/questions/$questionId/rating';
+
+  // Generation endpoints
+  static const String generations = '/generations';
+  static String generation(int id) => '/generations/$id';
 
   // Collection endpoints
   static const String collections = '/collections';
@@ -31,6 +37,7 @@ class ApiEndpoints {
   // User endpoints
   static const String users = '/users';
   static const String usersMe = '/users/me';
+  static String user(int id) => '/users/$id';
   static const String userPassword = '/users/me/password';
   static const String userHistoryClearance = '/users/me/history-clearance';
   static const String userDeletion = '/users/me/deletion';

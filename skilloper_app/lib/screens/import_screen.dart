@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-import '../models/quiz.dart';
+import '../models/draft_quiz.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/snackbar_helper.dart';
 import '../widgets/numbered_step.dart';
+import 'create_quiz/create_quiz_screen.dart';
 import 'import_help_screen.dart';
 
 class ImportScreen extends StatefulWidget {
@@ -133,20 +134,24 @@ class _ImportScreenState extends State<ImportScreen> {
     });
 
     try {
-      final importResponse = await _apiService.importQuiz(fileBytes, fileName);
+      final draftJson = await _apiService.dryRunImport(fileBytes, fileName);
 
       if (!mounted) return;
 
       setState(() {
         _isUploading = false;
-        _isSuccess = importResponse != null;
+        _isSuccess = true;
         _message = null;
       });
 
-      if (importResponse != null) {
-        _jsonController.clear();
-        _showSuccessDialog(importResponse);
-      }
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => CreateQuizScreen(
+            initialDraft: DraftQuiz.fromDraftJson(draftJson),
+            initialStep: WizardStep.questions,
+          ),
+        ),
+      );
     } on Exception catch (e) {
       if (!mounted) return;
 
@@ -354,121 +359,6 @@ class _ImportScreenState extends State<ImportScreen> {
     );
   }
 
-  void _showSuccessDialog(QuizSummary quiz) {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: const RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
-          title: const Row(
-            children: [
-              Icon(
-                Icons.check_circle,
-                color: AppColors.success,
-                size: AppIconSizes.xxxl,
-              ),
-              SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  'Import Successful!',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Successfully imported quiz:',
-                style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.successContainer,
-                  borderRadius: AppRadius.smAll,
-                  border: Border.all(
-                    color: AppColors.success.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      quiz.title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (quiz.description.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        quiz.description,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.quiz,
-                          size: AppIconSizes.sm,
-                          color: AppColors.textTertiary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${quiz.questionCount} questions',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textTertiary,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Text(
-                          quiz.type.toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: AppColors.textTertiary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: const Text('Import Another'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.of(
-                  context,
-                ).pushNamedAndRemoveUntil('/', (route) => false);
-              },
-              child: const Text('View Quizzes'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   Widget _buildPasteJsonSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -584,7 +474,7 @@ class _ImportScreenState extends State<ImportScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.upload),
-            label: Text(_isUploading ? 'Importing...' : 'Import Quiz'),
+            label: Text(_isUploading ? 'Checking...' : 'Review Questions'),
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),

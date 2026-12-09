@@ -106,6 +106,7 @@ class AttemptAnswer {
   final List<int>? correctAnswers;
   final List<String> options;
   final bool isCorrect;
+  final String? rating;
 
   const AttemptAnswer({
     required this.id,
@@ -116,6 +117,7 @@ class AttemptAnswer {
     required this.isCorrect,
     this.userAnswers,
     this.correctAnswers,
+    this.rating,
   });
 
   factory AttemptAnswer.fromJson(Map<String, dynamic> json) {
@@ -148,6 +150,7 @@ class AttemptAnswer {
           ? List<String>.from(json['options'] as List)
           : [],
       isCorrect: (json['is_correct'] as bool?) ?? false,
+      rating: json['rating'] as String?,
     );
   }
 

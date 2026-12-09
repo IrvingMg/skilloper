@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../widgets/code_block.dart';
 import '../widgets/floating_score_header.dart';
+import '../widgets/rating_bar.dart';
 import '../widgets/summary_card.dart';
 
 class ResultsScreen extends StatefulWidget {
@@ -246,6 +247,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                 child: _AnswerReviewCard(
+                  quizId: widget.quiz.id,
                   questionNumber: questionIndex >= 0
                       ? questionIndex + 1
                       : index + 1,
@@ -296,11 +298,13 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
 /// Review card for server-validated answers
 class _AnswerReviewCard extends StatelessWidget {
+  final int quizId;
   final int questionNumber;
   final AttemptAnswer answer;
   final Question? question; // Nullable - may not find matching question
 
   const _AnswerReviewCard({
+    required this.quizId,
     required this.questionNumber,
     required this.answer,
     this.question,
@@ -465,6 +469,17 @@ class _AnswerReviewCard extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ],
+                if (question != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: RatingBar(
+                      quizId: quizId,
+                      questionId: answer.questionId,
+                      initialRating: answer.rating,
                     ),
                   ),
                 ],

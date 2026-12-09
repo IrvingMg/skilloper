@@ -1,41 +1,97 @@
 import 'package:flutter/material.dart';
+import '../../constants/limits.dart';
+import '../../models/collection.dart';
 import '../../models/draft_quiz.dart';
+import '../../models/generation.dart';
 import '../../models/quiz.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
+import 'generation_dialogs.dart';
 import 'question_editor_dialog.dart';
+import 'study_notes_step.dart';
+
+enum WizardStep {
+  details('Details'),
+  studyNotes('Study Notes'),
+  questions('Questions'),
+  review('Review');
+
+  final String label;
+  const WizardStep(this.label);
+}
 
 class CreateQuizScreen extends StatefulWidget {
   /// Optional quiz to edit. If null, creates a new quiz.
   final Quiz? quiz;
 
-  const CreateQuizScreen({super.key, this.quiz});
+  /// Pre-filled Draft in create mode (import or generation).
+  final DraftQuiz? initialDraft;
+
+  /// Step to open on, when it exists in this wizard.
+  final WizardStep initialStep;
+
+  /// Adds the Study Notes step for generating a new quiz.
+  final bool generate;
+
+  const CreateQuizScreen({
+    super.key,
+    this.quiz,
+    this.initialDraft,
+    this.initialStep = WizardStep.details,
+    this.generate = false,
+  });
 
   @override
   State<CreateQuizScreen> createState() => _CreateQuizScreenState();
 }
 
 class _CreateQuizScreenState extends State<CreateQuizScreen> {
-  final DraftQuiz _draft = DraftQuiz();
+  late final DraftQuiz _draft;
   final _titleController = TextEditingController();
   final _descController = TextEditingController();
+  final _notesController = TextEditingController();
+  final _focusController = TextEditingController();
   final ApiService _apiService = ApiService();
 
+  late final List<WizardStep> _steps;
   int _currentStep = 0;
   bool _isSubmitting = false;
+  bool _isGenerating = false;
+  int _questionCount = GenerationLimits.defaultQuestions;
+  List<FlatCollectionItem> _collections = [];
 
   bool get _isEditMode => _draft.isEditMode;
+  WizardStep get _step => _steps[_currentStep];
+  bool get _canGenerateFromNotes => _isEditMode && _draft.hasStudyNotes;
 
   @override
   void initState() {
     super.initState();
+    _draft = widget.initialDraft ?? DraftQuiz();
     if (widget.quiz != null) {
       _draft.loadFromQuiz(widget.quiz!);
-      _titleController.text = _draft.title;
-      _descController.text = _draft.description;
+    }
+    _titleController.text = _draft.title;
+    _descController.text = _draft.description;
+    _steps = [
+      WizardStep.details,
+      if (widget.generate) WizardStep.studyNotes,
+      WizardStep.questions,
+      WizardStep.review,
+    ];
+    _currentStep = _steps.indexOf(widget.initialStep).clamp(0, _steps.length);
+    if (!_isEditMode) _loadCollections();
+  }
+
+  Future<void> _loadCollections() async {
+    try {
+      final collections = await _apiService.getCollectionsFlat();
+      if (mounted) setState(() => _collections = collections);
+    } on Exception {
+      // The picker is optional; without collections it stays hidden.
     }
   }
 
@@ -43,6 +99,8 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   void dispose() {
     _titleController.dispose();
     _descController.dispose();
+    _notesController.dispose();
+    _focusController.dispose();
     super.dispose();
   }
 
@@ -53,7 +111,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   }
 
   void _nextStep() {
-    if (_currentStep < 2) {
+    if (_currentStep < _steps.length - 1) {
       setState(() {
         _currentStep++;
       });
@@ -69,17 +127,104 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   }
 
   bool _canProceed() {
-    switch (_currentStep) {
-      case 0:
+    switch (_step) {
+      case WizardStep.details:
         return _titleController.text.trim().isNotEmpty;
-      case 1:
+      case WizardStep.studyNotes:
+        return _draft.questions.isNotEmpty && !_isGenerating;
+      case WizardStep.questions:
         return _draft.questions.isNotEmpty &&
             _draft.questions.every((q) => q.isValid);
-      case 2:
+      case WizardStep.review:
         return _draft.isValid;
-      default:
-        return false;
     }
+  }
+
+  Future<void> _generateNewQuiz() async {
+    setState(() => _isGenerating = true);
+    try {
+      final started = await _apiService.startGeneration({
+        'study_notes': _notesController.text,
+        'question_count': _questionCount,
+        'max_options': _draft.maxOptions,
+        if (_focusController.text.trim().isNotEmpty)
+          'focus': _focusController.text.trim(),
+      });
+      final generation = await _apiService.waitForGeneration(started.id);
+      if (!mounted) return;
+      if (!generation.isCompleted) {
+        showErrorSnackBar(
+          context,
+          generation.error ?? 'Generation failed, please try again',
+        );
+        return;
+      }
+      setState(() {
+        _draft.setGeneratedQuestions(generation.draftQuestions);
+        _draft.generationId = generation.id;
+        _currentStep = _steps.indexOf(WizardStep.questions);
+      });
+      _showGenerationNotices(generation);
+    } on Exception catch (e) {
+      if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
+    } finally {
+      if (mounted) setState(() => _isGenerating = false);
+    }
+  }
+
+  void _showGenerationNotices(Generation generation) {
+    final notices = [
+      if (generation.droppedCount > 0)
+        '${generation.droppedCount} generated question(s) were invalid and dropped.',
+      if (generation.imagesStripped)
+        'Images were removed from your notes; only text was used.',
+    ];
+    if (notices.isNotEmpty) showWarningSnackBar(context, notices.join(' '));
+  }
+
+  Future<void> _generateMore() async {
+    final request = await showGenerateMoreDialog(context);
+    if (request == null || !mounted) return;
+    final generation = await runGenerationWithProgress(context, {
+      'quiz_id': _draft.id,
+      'question_count': request.count,
+      if (request.focus.isNotEmpty) 'focus': request.focus,
+    }, message: 'Generating ${request.count} more questions…');
+    if (generation == null || !mounted) return;
+    setState(() => _draft.mergeGeneratedQuestions(generation.draftQuestions));
+    showSuccessSnackBar(
+      context,
+      'Added ${generation.draftQuestions.length} new questions. Review them, then save.',
+    );
+  }
+
+  Future<void> _regenerateQuestion(int index) async {
+    final question = _draft.questions[index];
+    final reason = await showRegenerateDialog(context, question);
+    if (reason == null || !mounted) return;
+    final content = question.isValid
+        ? question.toJson()
+        : {
+            'question': question.question,
+            'options': question.options
+                .where((o) => o.trim().isNotEmpty)
+                .toList(),
+            'correct_answers': <int>[],
+          };
+    final generation = await runGenerationWithProgress(context, {
+      'quiz_id': _draft.id,
+      'question': content,
+      if (reason.isNotEmpty) 'reason': reason,
+    }, message: 'Regenerating question ${index + 1}…');
+    if (generation == null || generation.draftQuestions.isEmpty || !mounted) {
+      return;
+    }
+    setState(
+      () => _draft.replaceQuestion(
+        index,
+        generation.draftQuestions.first as Map<String, dynamic>,
+      ),
+    );
   }
 
   Future<void> _submitQuiz() async {
@@ -224,6 +369,8 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                   _draft.clear();
                   _titleController.clear();
                   _descController.clear();
+                  _notesController.clear();
+                  _focusController.clear();
                   setState(() {
                     _currentStep = 0;
                   });
@@ -265,7 +412,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
         maxOptions: _draft.maxOptions,
         onSave: (question) {
           setState(() {
-            _draft.questions[index] = question;
+            _draft.updateQuestion(index, question);
           });
         },
       ),
@@ -316,8 +463,9 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                 SliverPersistentHeader(
                   floating: true,
                   delegate: _StepIndicatorDelegate(
+                    labels: _steps.map((s) => s.label).toList(),
                     currentStep: _currentStep,
-                    onStepTap: _goToStep,
+                    onStepTap: _isGenerating ? (_) {} : _goToStep,
                   ),
                 ),
                 SliverPadding(
@@ -334,16 +482,50 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   }
 
   Widget _buildStepContent() {
-    switch (_currentStep) {
-      case 0:
+    switch (_step) {
+      case WizardStep.details:
         return _buildDetailsStep();
-      case 1:
+      case WizardStep.studyNotes:
+        return StudyNotesStep(
+          notesController: _notesController,
+          focusController: _focusController,
+          questionCount: _questionCount,
+          onQuestionCountChanged: (v) => setState(() => _questionCount = v),
+          onGenerate: _generateNewQuiz,
+          isGenerating: _isGenerating,
+          generatedCount: _draft.generationId != null
+              ? _draft.questions.length
+              : 0,
+        );
+      case WizardStep.questions:
         return _buildQuestionsStep();
-      case 2:
+      case WizardStep.review:
         return _buildReviewStep();
-      default:
-        return const SizedBox.shrink();
     }
+  }
+
+  Widget _buildCollectionPicker() {
+    final selected = _collections.any((c) => c.id == _draft.collectionId)
+        ? _draft.collectionId
+        : null;
+    return DropdownButtonFormField<int?>(
+      initialValue: selected,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Collection (optional)',
+        border: OutlineInputBorder(),
+      ),
+      items: [
+        const DropdownMenuItem<int?>(child: Text('No collection')),
+        ..._collections.map(
+          (c) => DropdownMenuItem<int?>(
+            value: c.id,
+            child: Text(c.fullPath, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      ],
+      onChanged: (v) => setState(() => _draft.collectionId = v),
+    );
   }
 
   Widget _buildDetailsStep() {
@@ -462,6 +644,10 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
             ),
           ],
         ),
+        if (!_isEditMode && _collections.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _buildCollectionPicker(),
+        ],
       ],
     );
   }
@@ -487,10 +673,22 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                 ),
               ],
             ),
-            ElevatedButton.icon(
-              onPressed: _addQuestion,
-              icon: const Icon(Icons.add),
-              label: const Text('Add Question'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_canGenerateFromNotes)
+                  OutlinedButton.icon(
+                    onPressed: _generateMore,
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Generate more'),
+                  ),
+                ElevatedButton.icon(
+                  onPressed: _addQuestion,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Question'),
+                ),
+              ],
             ),
           ],
         ),
@@ -543,6 +741,9 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                 question: q,
                 onEdit: () => _editQuestion(index),
                 onDelete: () => _deleteQuestion(index),
+                onRegenerate: _canGenerateFromNotes
+                    ? () => _regenerateQuestion(index)
+                    : null,
               );
             },
           ),
@@ -854,7 +1055,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
             )
           else
             const SizedBox.shrink(),
-          if (_currentStep < 2)
+          if (_currentStep < _steps.length - 1)
             ElevatedButton(
               onPressed: _canProceed() ? _nextStep : null,
               child: const Text('Continue'),
@@ -879,7 +1080,9 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   }
 
   void _showExitConfirmation() {
-    if (_draft.title.isEmpty && _draft.questions.isEmpty) {
+    if (_draft.title.isEmpty &&
+        _draft.questions.isEmpty &&
+        _notesController.text.trim().isEmpty) {
       Navigator.pop(context);
       return;
     }
@@ -971,12 +1174,14 @@ class _QuestionCard extends StatelessWidget {
   final DraftQuestion question;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onRegenerate;
 
   const _QuestionCard({
     required this.index,
     required this.question,
     required this.onEdit,
     required this.onDelete,
+    this.onRegenerate,
     super.key,
   });
 
@@ -1004,10 +1209,22 @@ class _QuestionCard extends StatelessWidget {
             ),
           ),
         ),
-        title: Text(
-          question.question.isEmpty ? 'Untitled Question' : question.question,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: Row(
+          children: [
+            if (question.isNew)
+              const _Badge(label: 'new', color: AppColors.info)
+            else if (question.isReplaced)
+              const _Badge(label: 'replaced', color: AppColors.warning),
+            Expanded(
+              child: Text(
+                question.question.isEmpty
+                    ? 'Untitled Question'
+                    : question.question,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
         subtitle: Text(
           '${question.options.where((o) => o.isNotEmpty).length} options • ${question.isMultipleChoice ? "Multiple" : "Single"} choice',
@@ -1016,6 +1233,7 @@ class _QuestionCard extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (question.rating != null) _RatingIcon(question: question),
             if (!question.isValid)
               Tooltip(
                 message: question.validationError ?? 'Invalid',
@@ -1024,6 +1242,12 @@ class _QuestionCard extends StatelessWidget {
                   color: AppColors.warning,
                   size: AppIconSizes.lg,
                 ),
+              ),
+            if (onRegenerate != null)
+              IconButton(
+                tooltip: 'Regenerate',
+                icon: const Icon(Icons.autorenew, size: AppIconSizes.lg),
+                onPressed: onRegenerate,
               ),
             IconButton(
               icon: const Icon(Icons.edit_outlined, size: AppIconSizes.lg),
@@ -1045,11 +1269,69 @@ class _QuestionCard extends StatelessWidget {
   }
 }
 
+class _Badge extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _Badge({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: AppRadius.xsAll,
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _RatingIcon extends StatelessWidget {
+  final DraftQuestion question;
+
+  const _RatingIcon({required this.question});
+
+  @override
+  Widget build(BuildContext context) {
+    final isUp = question.rating == 'up';
+    final reason = question.ratingReason;
+    return Tooltip(
+      message: isUp
+          ? 'You rated this question thumbs up'
+          : 'Needs a fix${reason != null && reason.isNotEmpty ? ': $reason' : ''}',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Icon(
+          isUp ? Icons.thumb_up : Icons.thumb_down,
+          size: AppIconSizes.md,
+          color: isUp ? AppColors.success : AppColors.error,
+        ),
+      ),
+    );
+  }
+}
+
 class _StepIndicatorDelegate extends SliverPersistentHeaderDelegate {
+  final List<String> labels;
   final int currentStep;
   final void Function(int) onStepTap;
 
-  _StepIndicatorDelegate({required this.currentStep, required this.onStepTap});
+  _StepIndicatorDelegate({
+    required this.labels,
+    required this.currentStep,
+    required this.onStepTap,
+  });
 
   double _calculateHeight() {
     const verticalPadding = AppSpacing.lg * 2;
@@ -1101,11 +1383,10 @@ class _StepIndicatorDelegate extends SliverPersistentHeaderDelegate {
           final showLabels = constraints.maxWidth > 280;
           return Row(
             children: [
-              _buildStepCircle(0, 'Details', showLabels),
-              _buildStepLine(0, showLabels),
-              _buildStepCircle(1, 'Questions', showLabels),
-              _buildStepLine(1, showLabels),
-              _buildStepCircle(2, 'Review', showLabels),
+              for (var i = 0; i < labels.length; i++) ...[
+                if (i > 0) _buildStepLine(i - 1, showLabels),
+                _buildStepCircle(i, labels[i], showLabels),
+              ],
             ],
           );
         },
@@ -1184,6 +1465,8 @@ class _StepIndicatorDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_StepIndicatorDelegate oldDelegate) {
-    return currentStep != oldDelegate.currentStep;
+    return currentStep != oldDelegate.currentStep ||
+        labels.length != oldDelegate.labels.length ||
+        onStepTap != oldDelegate.onStepTap;
   }
 }

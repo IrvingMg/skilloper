@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/snackbar_helper.dart';
+import 'admin_users_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -71,6 +72,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 child: Column(
                   children: [
+                    if (user?.isAdmin ?? false) ...[
+                      _buildOptionTile(
+                        icon: Icons.admin_panel_settings_outlined,
+                        title: 'Admin · Users',
+                        subtitle: 'Manage who can generate quizzes',
+                        onTap: _isLoading
+                            ? null
+                            : () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const AdminUsersScreen(),
+                                ),
+                              ),
+                      ),
+                      Divider(
+                        height: 1,
+                        color: AppColors.outline.withValues(alpha: 0.2),
+                      ),
+                    ],
                     _buildOptionTile(
                       icon: Icons.lock_outline,
                       title: 'Change Password',

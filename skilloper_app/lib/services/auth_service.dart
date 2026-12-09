@@ -12,6 +12,7 @@ class User {
   final int id;
   final String username;
   final bool isAdmin;
+  final bool canGenerate;
   final DateTime createdAt;
 
   const User({
@@ -19,6 +20,7 @@ class User {
     required this.username,
     required this.isAdmin,
     required this.createdAt,
+    this.canGenerate = false,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -26,6 +28,7 @@ class User {
       id: json['id'] as int,
       username: json['username'] as String,
       isAdmin: json['is_admin'] as bool? ?? false,
+      canGenerate: json['can_generate'] as bool? ?? false,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }
@@ -345,6 +348,12 @@ class AuthService {
     } finally {
       _refreshCompleter = null;
     }
+  }
+
+  /// Replaces the cached user with fresh data from `GET /users/me`.
+  Future<void> updateCurrentUser(Map<String, dynamic> userJson) async {
+    _currentUser = User.fromJson(userJson);
+    await _writeStorage(_userKey, json.encode(userJson));
   }
 
   /// Stores tokens and user data after successful authentication

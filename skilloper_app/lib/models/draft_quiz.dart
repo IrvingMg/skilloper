@@ -13,6 +13,16 @@ class DraftQuestion {
   String language;
   String questionType;
 
+  /// Current Rating ('up' or 'down'), kept through saves until the question changes.
+  String? rating;
+  String? ratingReason;
+
+  /// Added by "generate more" and not saved yet.
+  bool isNew;
+
+  /// Replaced by "regenerate" and not saved yet.
+  bool isReplaced;
+
   DraftQuestion({
     this.question = '',
     List<String>? alternativeQuestions,
@@ -24,6 +34,10 @@ class DraftQuestion {
     this.code = '',
     this.language = '',
     this.questionType = 'single_choice',
+    this.rating,
+    this.ratingReason,
+    this.isNew = false,
+    this.isReplaced = false,
   }) : alternativeQuestions = alternativeQuestions ?? [],
        options = options ?? ['', ''],
        extraOptions = extraOptions ?? [],
@@ -154,8 +168,34 @@ class DraftQuestion {
     if (language.trim().isNotEmpty) {
       json['language'] = language;
     }
+    if (rating != null) {
+      json['rating'] = rating;
+      if (ratingReason != null && ratingReason!.trim().isNotEmpty) {
+        json['rating_reason'] = ratingReason;
+      }
+    }
 
     return json;
+  }
+
+  /// Whether the question's content (not its Rating or markers) matches [other].
+  bool sameContentAs(DraftQuestion other) {
+    bool listEq<T>(List<T> a, List<T> b) =>
+        a.length == b.length &&
+        Iterable<int>.generate(a.length).every((i) => a[i] == b[i]);
+    return question == other.question &&
+        questionType == other.questionType &&
+        explanation == other.explanation &&
+        code == other.code &&
+        language == other.language &&
+        listEq(options, other.options) &&
+        listEq(correctAnswers, other.correctAnswers) &&
+        listEq(alternativeQuestions, other.alternativeQuestions) &&
+        listEq(extraOptions, other.extraOptions) &&
+        optionVariants.length == other.optionVariants.length &&
+        Iterable<int>.generate(
+          optionVariants.length,
+        ).every((i) => listEq(optionVariants[i], other.optionVariants[i]));
   }
 
   DraftQuestion copy() {
@@ -170,6 +210,17 @@ class DraftQuestion {
       code: code,
       language: language,
       questionType: questionType,
+      rating: rating,
+      ratingReason: ratingReason,
+      isNew: isNew,
+      isReplaced: isReplaced,
+    );
+  }
+
+  /// Builds a question from the API format (0-based answers), as in a dry run or Generation Draft.
+  factory DraftQuestion.fromJson(Map<String, dynamic> json) {
+    return DraftQuestion.fromQuestion(
+      Question.fromJson({...json, 'id': json['id'] ?? 0}),
     );
   }
 
@@ -188,6 +239,8 @@ class DraftQuestion {
       code: q.code ?? '',
       language: q.language ?? '',
       questionType: q.questionType,
+      rating: q.rating,
+      ratingReason: q.ratingReason,
     );
   }
 }
@@ -200,14 +253,43 @@ class DraftQuiz {
   int maxOptions;
   List<DraftQuestion> questions;
 
+  /// Collection for a new quiz (create only).
+  int? collectionId;
+
+  /// The new-quiz Generation this Draft came from (create only).
+  int? generationId;
+
+  /// Whether the saved quiz has Study Notes to generate from.
+  bool hasStudyNotes;
+
   DraftQuiz({
     this.id,
     this.title = '',
     this.description = '',
     this.type = 'practice',
     this.maxOptions = 4,
+    this.collectionId,
+    this.generationId,
+    this.hasStudyNotes = false,
     List<DraftQuestion>? questions,
   }) : questions = questions ?? [];
+
+  /// A Draft in create mode from a dry-run or Generation response.
+  factory DraftQuiz.fromDraftJson(Map<String, dynamic> json) {
+    return DraftQuiz(
+      title: (json['title'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      type: (json['type'] ?? 'practice').toString(),
+      maxOptions: (json['max_options'] as int?) ?? 4,
+      questions: _questionsFromJson(json['questions']),
+    );
+  }
+
+  static List<DraftQuestion> _questionsFromJson(Object? questions) {
+    return ((questions as List?) ?? const [])
+        .map((q) => DraftQuestion.fromJson(q as Map<String, dynamic>))
+        .toList();
+  }
 
   bool get isEditMode => id != null;
 
@@ -217,7 +299,40 @@ class DraftQuiz {
     description = q.description;
     type = q.type;
     maxOptions = q.maxOptions;
+    hasStudyNotes = q.hasStudyNotes;
     questions = q.questions.map(DraftQuestion.fromQuestion).toList();
+  }
+
+  /// Uses a new-quiz Generation's questions as the Draft's questions.
+  void setGeneratedQuestions(List<dynamic> generated) {
+    questions = _questionsFromJson(generated);
+  }
+
+  /// Appends "generate more" questions, marked new until saved.
+  void mergeGeneratedQuestions(List<dynamic> generated) {
+    questions.addAll(_questionsFromJson(generated).map((q) => q..isNew = true));
+  }
+
+  /// Replaces a question with its regenerated version, marked replaced until saved.
+  void replaceQuestion(int index, Map<String, dynamic> generated) {
+    if (index < 0 || index >= questions.length) return;
+    final replacement = DraftQuestion.fromJson(generated)
+      ..isReplaced = true
+      ..isNew = questions[index].isNew
+      ..rating = null
+      ..ratingReason = null;
+    questions[index] = replacement;
+  }
+
+  /// Stores an edited question; its Rating is cleared if the content changed.
+  void updateQuestion(int index, DraftQuestion edited) {
+    if (index < 0 || index >= questions.length) return;
+    if (!edited.sameContentAs(questions[index])) {
+      edited
+        ..rating = null
+        ..ratingReason = null;
+    }
+    questions[index] = edited;
   }
 
   bool get isValid {
@@ -267,6 +382,11 @@ class DraftQuiz {
       json['max_options'] = maxOptions;
     }
 
+    if (!isEditMode) {
+      if (collectionId != null) json['collection_id'] = collectionId;
+      if (generationId != null) json['generation_id'] = generationId;
+    }
+
     return json;
   }
 
@@ -276,6 +396,9 @@ class DraftQuiz {
     description = '';
     type = 'practice';
     maxOptions = 4;
+    collectionId = null;
+    generationId = null;
+    hasStudyNotes = false;
     questions.clear();
   }
 }

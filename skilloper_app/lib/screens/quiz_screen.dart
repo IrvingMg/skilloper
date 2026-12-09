@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../widgets/answer_button.dart';
 import '../widgets/code_block.dart';
+import '../widgets/rating_bar.dart';
 import 'results_screen.dart';
 
 class QuizScreen extends StatefulWidget {
@@ -52,6 +53,9 @@ class _QuizScreenState extends State<QuizScreen> {
   int? _attemptId; // Track the attempt ID for completion
 
   final Map<int, ValidateAnswerResponse> _validatedAnswers = {};
+
+  // Ratings given during this session: questionId -> rating (null when cleared)
+  final Map<int, String?> _ratings = {};
   bool _isValidating = false;
 
   // Shuffle mappings: questionId -> list of original indices in display order
@@ -576,6 +580,22 @@ class _QuizScreenState extends State<QuizScreen> {
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                      ],
+                      if (_showFeedback) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: RatingBar(
+                            key: ValueKey(_currentQuestion.id),
+                            quizId: widget.quiz.id,
+                            questionId: _currentQuestion.id,
+                            initialRating:
+                                _ratings.containsKey(_currentQuestion.id)
+                                ? _ratings[_currentQuestion.id]
+                                : _currentQuestion.rating,
+                            onChanged: (r) => _ratings[_currentQuestion.id] = r,
                           ),
                         ),
                       ],

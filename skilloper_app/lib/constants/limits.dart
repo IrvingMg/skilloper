@@ -21,6 +21,21 @@ class QuizLimits {
   static const int maxAlternativeOptions = 20;
 }
 
+// Quiz generation limits (server defaults; the server has the final say)
+class GenerationLimits {
+  GenerationLimits._();
+
+  static const int maxNotesBytes = 100 * 1024;
+  static const int maxQuestions = 30;
+  static const int defaultQuestions = 10;
+  static const int maxFocusLength = 500;
+
+  /// Rough size of a printed page of plain text, for the size indicator.
+  static const int bytesPerPage = 3000;
+
+  static const List<String> notesExtensions = ['md', 'txt'];
+}
+
 // Question type constants
 // Keep in sync with Go API constants in internal/models/quiz.go
 class QuestionTypes {
