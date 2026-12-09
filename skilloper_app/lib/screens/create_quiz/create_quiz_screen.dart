@@ -52,7 +52,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   late final DraftQuiz _draft;
   final _titleController = TextEditingController();
   final _descController = TextEditingController();
-  final _notesController = TextEditingController();
+  final _studyNotesController = TextEditingController();
   final _focusController = TextEditingController();
   final ApiService _apiService = ApiService();
 
@@ -99,7 +99,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   void dispose() {
     _titleController.dispose();
     _descController.dispose();
-    _notesController.dispose();
+    _studyNotesController.dispose();
     _focusController.dispose();
     super.dispose();
   }
@@ -144,7 +144,10 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     setState(() => _isGenerating = true);
     try {
       final started = await _apiService.startGeneration({
-        'study_notes': _notesController.text,
+        'title': _draft.title,
+        'description': _draft.description,
+        'type': _draft.type,
+        'study_notes': _studyNotesController.text,
         'question_count': _questionCount,
         'max_options': _draft.maxOptions,
         if (_focusController.text.trim().isNotEmpty)
@@ -177,7 +180,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
       if (generation.droppedCount > 0)
         '${generation.droppedCount} generated question(s) were invalid and dropped.',
       if (generation.imagesStripped)
-        'Images were removed from your notes; only text was used.',
+        'Images were removed from your Study Notes; only text was used.',
     ];
     if (notices.isNotEmpty) showWarningSnackBar(context, notices.join(' '));
   }
@@ -369,7 +372,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                   _draft.clear();
                   _titleController.clear();
                   _descController.clear();
-                  _notesController.clear();
+                  _studyNotesController.clear();
                   _focusController.clear();
                   setState(() {
                     _currentStep = 0;
@@ -487,7 +490,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
         return _buildDetailsStep();
       case WizardStep.studyNotes:
         return StudyNotesStep(
-          notesController: _notesController,
+          studyNotesController: _studyNotesController,
           focusController: _focusController,
           questionCount: _questionCount,
           onQuestionCountChanged: (v) => setState(() => _questionCount = v),
@@ -1082,7 +1085,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   void _showExitConfirmation() {
     if (_draft.title.isEmpty &&
         _draft.questions.isEmpty &&
-        _notesController.text.trim().isEmpty) {
+        _studyNotesController.text.trim().isEmpty) {
       Navigator.pop(context);
       return;
     }

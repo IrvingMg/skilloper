@@ -15,6 +15,9 @@ const (
 
 	MaxRatingReasonLength = 500
 
+	MaxGenerationFocusLength  = 500
+	MaxGenerationReasonLength = 500
+
 	StaleAttemptHours = 24
 
 	ScorePercentage = 100

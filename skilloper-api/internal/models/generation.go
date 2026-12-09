@@ -34,6 +34,11 @@ type Generation struct {
 }
 
 type CreateGenerationRequest struct {
+	// Details of a new quiz, kept in the Draft so Resume can restore them.
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	Type        string `json:"type,omitempty"`
+
 	StudyNotes    *string          `json:"study_notes,omitempty"`
 	QuizID        *uint            `json:"quiz_id,omitempty"`
 	QuestionCount int              `json:"question_count"`
@@ -55,4 +60,10 @@ type GenerationResponse struct {
 	ImagesStripped bool               `json:"images_stripped"`
 	Saved          bool               `json:"saved"`
 	CreatedAt      time.Time          `json:"created_at"`
+}
+
+type GenerationFilter struct {
+	Kind   string `form:"kind"`
+	Status string `form:"status"`
+	Saved  *bool  `form:"saved"`
 }

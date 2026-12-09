@@ -105,13 +105,14 @@ func TestExamResultsIncludeRatings(t *testing.T) {
 	alice := api.createUser("alice_user", false)
 	quiz := createQuiz(t, alice, "One?")
 	qid := editQuestions(t, alice, quiz["id"])[0]["id"]
-	alice.do(http.MethodPut, ratingPath(quiz, qid), map[string]any{"rating": "up"}).expect(http.StatusOK)
+	alice.do(http.MethodPut, ratingPath(quiz, qid), map[string]any{"rating": "down", "reason": "unclear"}).expect(http.StatusOK)
 
 	attempt := alice.do(http.MethodPost, "/api/v1/attempts", map[string]any{"quiz_id": quiz["id"]}).expect(http.StatusCreated).json()
 	result := alice.do(http.MethodPatch, fmt.Sprintf("/api/v1/attempts/%v", attempt["id"]), map[string]any{
 		"status": "completed", "answers": []any{map[string]any{"question_id": qid, "user_answers": []int{0}}},
 	}).expect(http.StatusOK).json()
-	if got := result["answers"].([]any)[0].(map[string]any)["rating"]; got != "up" {
-		t.Errorf("expected rating in attempt results, got %v", got)
+	answer := result["answers"].([]any)[0].(map[string]any)
+	if answer["rating"] != "down" || answer["rating_reason"] != "unclear" {
+		t.Errorf("expected rating and reason in attempt results, got %v", answer)
 	}
 }

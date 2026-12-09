@@ -53,9 +53,9 @@ func (h *GenerationHandler) GetGeneration(c *gin.Context) {
 
 // ListGenerations handles GET /generations
 func (h *GenerationHandler) ListGenerations(c *gin.Context) {
-	var filter services.GenerationFilter
+	var filter models.GenerationFilter
 	if err := c.ShouldBindQuery(&filter); err != nil {
-		h.errH.Handle(c, apperrors.NewValidationError("INVALID_FILTER", "invalid generation filter"), "parse_generation_filter")
+		h.errH.Handle(c, apperrors.ErrInvalidGenerationFilter, "parse_generation_filter")
 		return
 	}
 	gens, err := h.service.List(middleware.GetUserID(c), filter)

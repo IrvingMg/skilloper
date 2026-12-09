@@ -490,7 +490,7 @@ curl -X DELETE http://localhost:8080/api/v1/quizzes/1/questions/7/rating \
 
 `rating` is `up` or `down`. `reason` (max 500 characters) is kept only with `down`. Errors: `INVALID_RATING`, `NOT_QUIZ_OWNER`, `QUESTION_NOT_FOUND`.
 
-Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answer's current question `rating` (`null` if the question was since replaced).
+Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answer's current question `rating` and `rating_reason` (`null` if the question was since replaced).
 
 ### Generate a Quiz from Study Notes
 
@@ -501,7 +501,7 @@ Requires `GENERATION_ENABLED=true` and generation access (admins, or users an ad
 curl -X POST http://localhost:8080/api/v1/generations \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"study_notes": "# TCP\n...", "question_count": 10, "focus": "only chapter 3", "max_options": 4}'
+  -d '{"title": "Networking", "type": "practice", "study_notes": "# TCP\n...", "question_count": 10, "focus": "only chapter 3", "max_options": 4}'
 
 # More questions for a quiz that has Study Notes
   -d '{"quiz_id": 5, "question_count": 5, "focus": "handshakes"}'
@@ -528,6 +528,7 @@ Poll `GET /generations/12`:
 ```
 
 - `status`: `pending`, `completed` or `failed` (with `error`).
+- For a new quiz, the optional `title`, `description` and `type` are kept in the Draft so the app can resume it. `focus` and `reason` are limited to 500 characters (`FOCUS_TOO_LONG`, `REASON_TOO_LONG`).
 - `draft`: same shape as the dry-run response. Nothing is saved until you create or update the quiz.
 - `dropped_count`: generated questions that failed validation and were removed. If none are valid, the Generation fails.
 - `images_stripped`: Markdown/HTML images and base64 data URIs were removed from the Study Notes; only text is used.

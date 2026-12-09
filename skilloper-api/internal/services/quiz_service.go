@@ -244,7 +244,6 @@ func prepareQuiz(req models.CreateQuizRequest) (*models.Quiz, error) {
 		if err != nil {
 			return nil, err
 		}
-		vq.rating, vq.ratingReason = nil, nil
 		quiz.Questions = append(quiz.Questions, vq.toQuestion(0))
 	}
 
@@ -286,6 +285,9 @@ func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models
 	}
 	quiz.UserID = userID
 	quiz.CollectionID = req.CollectionID
+	for i := range quiz.Questions {
+		quiz.Questions[i].Rating, quiz.Questions[i].RatingReason = nil, nil
+	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if req.CollectionID != nil {
@@ -351,40 +353,13 @@ func checkCollectionOwner(tx *gorm.DB, collectionID, userID uint) error {
 }
 
 func (s *QuizService) Update(id uint, req models.CreateQuizRequest, userID uint, isAdmin bool) (*models.QuizResponse, error) {
-	if req.Title == "" {
-		return nil, apperrors.ErrQuizTitleRequired
-	}
-
-	if req.Type != models.QuizTypePractice && req.Type != models.QuizTypeExam {
-		if req.Type != "" {
-			return nil, apperrors.NewValidationError("INVALID_QUIZ_TYPE",
-				fmt.Sprintf("type must be '%s' or '%s'", models.QuizTypePractice, models.QuizTypeExam))
-		}
-		req.Type = models.QuizTypePractice
-	}
-
-	maxOptions := normalizeMaxOptions(req.MaxOptions)
-
-	if len(req.Questions) == 0 {
-		return nil, apperrors.NewValidationError("NO_QUESTIONS",
-			"quiz must have at least one question")
-	}
-	if len(req.Questions) > models.MaxQuestionsPerQuiz {
-		return nil, apperrors.NewValidationError("TOO_MANY_QUESTIONS",
-			fmt.Sprintf("quiz has %d questions, maximum is %d", len(req.Questions), models.MaxQuestionsPerQuiz))
-	}
-
-	validatedQuestions := make([]*validatedQuestion, 0, len(req.Questions))
-	for i, qReq := range req.Questions {
-		vq, err := validateAndPrepareQuestion(qReq, i, maxOptions)
-		if err != nil {
-			return nil, err
-		}
-		validatedQuestions = append(validatedQuestions, vq)
+	prepared, err := prepareQuiz(req)
+	if err != nil {
+		return nil, err
 	}
 
 	var quiz models.Quiz
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.First(&quiz, id).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return apperrors.ErrQuizNotFound
@@ -396,17 +371,17 @@ func (s *QuizService) Update(id uint, req models.CreateQuizRequest, userID uint,
 			return apperrors.ErrNotQuizOwner
 		}
 
-		quiz.Title = req.Title
-		quiz.Description = req.Description
-		quiz.Type = req.Type
-		quiz.MaxOptions = maxOptions
+		quiz.Title = prepared.Title
+		quiz.Description = prepared.Description
+		quiz.Type = prepared.Type
+		quiz.MaxOptions = prepared.MaxOptions
 
 		if err := tx.Where("quiz_id = ?", quiz.ID).Delete(&models.Question{}).Error; err != nil {
 			return apperrors.ErrDeleteQuestionsFailed
 		}
 
-		for _, vq := range validatedQuestions {
-			question := vq.toQuestion(quiz.ID)
+		for _, question := range prepared.Questions {
+			question.QuizID = quiz.ID
 			if err := tx.Create(&question).Error; err != nil {
 				return apperrors.ErrCreateQuestionFailed
 			}

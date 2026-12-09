@@ -428,10 +428,34 @@ var (
 		Message: "generation was already saved as a quiz",
 	}
 
-	ErrGenerationFailed = &AppError{
+	ErrGenerationStoreFailed = &AppError{
 		Type:    ErrTypeDatabase,
 		Code:    "GENERATION_STORE_FAILED",
-		Message: "failed to store generation",
+		Message: "failed to read or store generation",
+	}
+
+	ErrGenerationPending = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "GENERATION_PENDING",
+		Message: "a generation can't be discarded while it is running",
+	}
+
+	ErrFocusTooLong = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "FOCUS_TOO_LONG",
+		Message: "focus is too long",
+	}
+
+	ErrReasonTooLong = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "REASON_TOO_LONG",
+		Message: "reason is too long",
+	}
+
+	ErrInvalidGenerationFilter = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INVALID_FILTER",
+		Message: "invalid generation filter",
 	}
 
 	// Auth middleware errors
@@ -550,5 +574,14 @@ func NewDatabaseError(code, message string, cause error) *AppError {
 		Code:    code,
 		Message: message,
 		Cause:   cause,
+	}
+}
+
+// NewQuotaExceededError reports how much of the daily generation quota is left.
+func NewQuotaExceededError(remaining, quota int) *AppError {
+	return &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "GENERATION_QUOTA_EXCEEDED",
+		Message: fmt.Sprintf("daily generation quota reached: %d of %d questions left in the last 24 hours", remaining, quota),
 	}
 }

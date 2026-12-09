@@ -23,8 +23,6 @@ const (
 	generationTimeout   = 5 * time.Minute
 	generationRetention = 7 * 24 * time.Hour
 	quotaWindow         = 24 * time.Hour
-	maxFocusLength      = 500
-	maxReasonLength     = 500
 
 	errGenerationInterrupted = "Generation was interrupted by a server restart, please try again"
 	errGenerationProvider    = "The question generator failed, please try again"
@@ -55,23 +53,23 @@ func stripImages(notes string) (string, bool) {
 	return excessBlankLinesPattern.ReplaceAllString(stripped, "\n\n"), true
 }
 
-// GenerationService runs Generations as in-process background jobs (ADR 0002).
+// GenerationService carries out Generations in the background of the API process (ADR 0002).
 type GenerationService struct {
 	db          *gorm.DB
 	log         *zap.Logger
 	cfg         config.GenerationConfig
 	generator   generator.QuizGenerator
 	quizService *QuizService
-	jobs        sync.WaitGroup
+	inFlight    sync.WaitGroup
 }
 
 func NewGenerationService(db *gorm.DB, log *zap.Logger, cfg config.GenerationConfig, gen generator.QuizGenerator, quizService *QuizService) *GenerationService {
 	return &GenerationService{db: db, log: log, cfg: cfg, generator: gen, quizService: quizService}
 }
 
-// Wait blocks until running jobs finish.
+// Wait blocks until in-flight Generations finish.
 func (s *GenerationService) Wait() {
-	s.jobs.Wait()
+	s.inFlight.Wait()
 }
 
 // RecoverAndCleanup fails Generations interrupted by a restart and deletes expired ones.
@@ -94,7 +92,7 @@ func (s *GenerationService) deleteExpired() {
 	}
 }
 
-type generationJob struct {
+type generationRequest struct {
 	input generator.Input
 	draft models.DraftQuizResponse
 }
@@ -112,11 +110,11 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 		return nil, apperrors.ErrGenerationNotAllowed
 	}
 
-	if len(req.Focus) > maxFocusLength {
-		return nil, apperrors.NewValidationError("FOCUS_TOO_LONG", fmt.Sprintf("focus exceeds %d characters", maxFocusLength))
+	if len(req.Focus) > models.MaxGenerationFocusLength {
+		return nil, apperrors.ErrFocusTooLong
 	}
-	if len(req.Reason) > maxReasonLength {
-		return nil, apperrors.NewValidationError("REASON_TOO_LONG", fmt.Sprintf("reason exceeds %d characters", maxReasonLength))
+	if len(req.Reason) > models.MaxGenerationReasonLength {
+		return nil, apperrors.ErrReasonTooLong
 	}
 
 	s.deleteExpired()
@@ -128,13 +126,13 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 		Status: models.GenerationStatusPending,
 	}
 
-	var job *generationJob
+	var request *generationRequest
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		var err error
 		if req.QuizID == nil {
-			job, err = s.prepareNew(&gen, req)
+			request, err = s.prepareNew(&gen, req)
 		} else {
-			job, err = s.prepareFromQuiz(tx, &gen, req, userID)
+			request, err = s.prepareFromQuiz(tx, &gen, req, userID)
 		}
 		if err != nil {
 			return err
@@ -144,7 +142,7 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 		if err := tx.Model(&models.Generation{}).
 			Where("user_id = ? AND status = ?", userID, models.GenerationStatusPending).
 			Count(&pending).Error; err != nil {
-			return apperrors.ErrGenerationFailed
+			return apperrors.ErrGenerationStoreFailed
 		}
 		if pending > 0 {
 			return apperrors.ErrGenerationAlreadyPending
@@ -157,7 +155,7 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 		}
 
 		if err := tx.Create(&gen).Error; err != nil {
-			return apperrors.ErrGenerationFailed
+			return apperrors.ErrGenerationStoreFailed
 		}
 		return nil
 	})
@@ -165,8 +163,8 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 		return nil, err
 	}
 
-	s.jobs.Add(1)
-	go s.run(gen, *job)
+	s.inFlight.Add(1)
+	go s.generate(gen, *request)
 
 	response := s.toResponse(gen)
 	return &response, nil
@@ -178,16 +176,11 @@ func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested int) 
 		Where("user_id = ? AND status <> ? AND created_at > ?", userID, models.GenerationStatusFailed, time.Now().Add(-quotaWindow)).
 		Select("COALESCE(SUM(question_count), 0)").
 		Scan(&used).Error; err != nil {
-		return apperrors.ErrGenerationFailed
+		return apperrors.ErrGenerationStoreFailed
 	}
 	remaining := max(s.cfg.DailyQuestionQuota-int(used), 0)
 	if requested > remaining {
-		return &apperrors.AppError{
-			Type: apperrors.ErrTypeValidation,
-			Code: "GENERATION_QUOTA_EXCEEDED",
-			Message: fmt.Sprintf("daily generation quota reached: %d of %d questions left in the last 24 hours",
-				remaining, s.cfg.DailyQuestionQuota),
-		}
+		return apperrors.NewQuotaExceededError(remaining, s.cfg.DailyQuestionQuota)
 	}
 	return nil
 }
@@ -200,7 +193,7 @@ func (s *GenerationService) validateCount(count int) error {
 	return nil
 }
 
-func (s *GenerationService) prepareNew(gen *models.Generation, req models.CreateGenerationRequest) (*generationJob, error) {
+func (s *GenerationService) prepareNew(gen *models.Generation, req models.CreateGenerationRequest) (*generationRequest, error) {
 	if req.StudyNotes == nil || strings.TrimSpace(*req.StudyNotes) == "" {
 		return nil, apperrors.ErrStudyNotesRequired
 	}
@@ -222,17 +215,22 @@ func (s *GenerationService) prepareNew(gen *models.Generation, req models.Create
 	gen.QuestionCount = req.QuestionCount
 	gen.MaxOptions = normalizeMaxOptions(req.MaxOptions)
 
-	return &generationJob{
+	return &generationRequest{
 		input: generator.Input{
 			Settings:   generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount},
 			StudyNotes: notes,
 			Focus:      gen.Focus,
 		},
-		draft: models.DraftQuizResponse{Type: models.QuizTypePractice, MaxOptions: gen.MaxOptions},
+		draft: models.DraftQuizResponse{
+			Title:       truncate(strings.TrimSpace(req.Title), models.MaxTitleLength),
+			Description: truncate(strings.TrimSpace(req.Description), models.MaxDescriptionLength),
+			Type:        quizTypeOrPractice(req.Type),
+			MaxOptions:  gen.MaxOptions,
+		},
 	}, nil
 }
 
-func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation, req models.CreateGenerationRequest, userID uint) (*generationJob, error) {
+func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation, req models.CreateGenerationRequest, userID uint) (*generationRequest, error) {
 	var quiz models.Quiz
 	if err := tx.Preload("Questions").First(&quiz, *req.QuizID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -280,7 +278,7 @@ func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation,
 	}
 	input.Settings = generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount}
 
-	return &generationJob{
+	return &generationRequest{
 		input: input,
 		draft: models.DraftQuizResponse{
 			Title:       quiz.Title,
@@ -289,6 +287,20 @@ func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation,
 			MaxOptions:  quiz.MaxOptions,
 		},
 	}, nil
+}
+
+func truncate(s string, maxLen int) string {
+	if len(s) > maxLen {
+		return s[:maxLen]
+	}
+	return s
+}
+
+func quizTypeOrPractice(t string) string {
+	if t == models.QuizTypeExam {
+		return t
+	}
+	return models.QuizTypePractice
 }
 
 func questionRequestToSimplified(q models.QuestionRequest) (models.SimplifiedQuestion, error) {
@@ -318,8 +330,8 @@ func oneBasedAnswers(answers []int) []string {
 	return out
 }
 
-func (s *GenerationService) run(gen models.Generation, job generationJob) {
-	defer s.jobs.Done()
+func (s *GenerationService) generate(gen models.Generation, request generationRequest) {
+	defer s.inFlight.Done()
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Error("Generation panicked", zap.Uint("generation_id", gen.ID), zap.Any("panic", r))
@@ -330,7 +342,7 @@ func (s *GenerationService) run(gen models.Generation, job generationJob) {
 	ctx, cancel := context.WithTimeout(context.Background(), generationTimeout)
 	defer cancel()
 
-	generated, err := s.generator.Generate(ctx, job.input)
+	generated, err := s.generator.Generate(ctx, request.input)
 	if err != nil {
 		s.log.Error("Generation failed", zap.Uint("generation_id", gen.ID), zap.Error(err))
 		s.finish(gen.ID, failedUpdate(errGenerationProvider))
@@ -348,7 +360,7 @@ func (s *GenerationService) run(gen models.Generation, job generationJob) {
 		return
 	}
 
-	draft := job.draft
+	draft := request.draft
 	draft.Questions = s.quizService.toDraft(models.Quiz{MaxOptions: gen.MaxOptions, Questions: questions}).Questions
 	draftJSON, err := json.Marshal(draft)
 	if err != nil {
@@ -379,7 +391,6 @@ func (s *GenerationService) convertGenerated(generated []models.SimplifiedQuesti
 			dropped++
 			continue
 		}
-		vq.rating, vq.ratingReason = nil, nil
 		questions = append(questions, vq.toQuestion(0))
 	}
 	return questions, dropped
@@ -401,7 +412,7 @@ func (s *GenerationService) owned(userID, id uint) (*models.Generation, error) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperrors.ErrGenerationNotFound
 		}
-		return nil, apperrors.ErrGenerationFailed
+		return nil, apperrors.ErrGenerationStoreFailed
 	}
 	return &gen, nil
 }
@@ -415,14 +426,8 @@ func (s *GenerationService) Get(userID, id uint) (*models.GenerationResponse, er
 	return &response, nil
 }
 
-type GenerationFilter struct {
-	Kind   string `form:"kind"`
-	Status string `form:"status"`
-	Saved  *bool  `form:"saved"`
-}
-
 // List returns the caller's Generations, most recent first, without their Drafts.
-func (s *GenerationService) List(userID uint, filter GenerationFilter) ([]models.GenerationResponse, error) {
+func (s *GenerationService) List(userID uint, filter models.GenerationFilter) ([]models.GenerationResponse, error) {
 	query := s.db.Omit("study_notes", "draft").Where("user_id = ?", userID)
 	if filter.Kind != "" {
 		query = query.Where("kind = ?", filter.Kind)
@@ -435,7 +440,7 @@ func (s *GenerationService) List(userID uint, filter GenerationFilter) ([]models
 	}
 	var gens []models.Generation
 	if err := query.Order("created_at DESC, id DESC").Find(&gens).Error; err != nil {
-		return nil, apperrors.ErrGenerationFailed
+		return nil, apperrors.ErrGenerationStoreFailed
 	}
 	result := make([]models.GenerationResponse, 0, len(gens))
 	for _, g := range gens {
@@ -451,10 +456,10 @@ func (s *GenerationService) Delete(userID, id uint) error {
 		return err
 	}
 	if gen.Status == models.GenerationStatusPending {
-		return apperrors.NewValidationError("GENERATION_PENDING", "a generation can't be discarded while it is running")
+		return apperrors.ErrGenerationPending
 	}
 	if err := s.db.Delete(gen).Error; err != nil {
-		return apperrors.ErrGenerationFailed
+		return apperrors.ErrGenerationStoreFailed
 	}
 	return nil
 }

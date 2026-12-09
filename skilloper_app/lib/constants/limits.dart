@@ -33,7 +33,7 @@ class GenerationLimits {
   /// Rough size of a printed page of plain text, for the size indicator.
   static const int bytesPerPage = 3000;
 
-  static const List<String> notesExtensions = ['md', 'txt'];
+  static const List<String> studyNotesExtensions = ['md', 'txt'];
 }
 
 // Question type constants

@@ -382,3 +382,19 @@ func TestPendingGenerationCannotBeDiscarded(t *testing.T) {
 	id := startGeneration(t, alice, newGeneration(studyNotes, 1))
 	alice.do(http.MethodDelete, fmt.Sprintf("/api/v1/generations/%v", id), nil).expectError(http.StatusBadRequest, "GENERATION_PENDING")
 }
+
+func TestNewGenerationDraftKeepsDetailsForResume(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+
+	body := newGeneration(studyNotes, 1)
+	body["title"] = "Networking"
+	body["description"] = "Layers"
+	body["type"] = "exam"
+	g := waitForGeneration(t, alice, startGeneration(t, alice, body))
+
+	draft := g["draft"].(map[string]any)
+	if draft["title"] != "Networking" || draft["description"] != "Layers" || draft["type"] != "exam" {
+		t.Errorf("draft should keep the Details for Resume: %v", draft)
+	}
+}
