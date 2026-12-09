@@ -1,0 +1,224 @@
+# Spec: Quiz generation from Study Notes
+
+Status: ready-for-agent
+
+Related: [GLOSSARY](../../GLOSSARY.md), [ADR 0001](../adr/0001-all-quiz-creation-goes-through-the-draft-wizard.md), [ADR 0002](../adr/0002-generations-run-as-in-process-background-jobs.md)
+
+## Problem Statement
+
+To turn their **Study Notes** into a **Quiz** today, a user copies a long prompt from the help screen into ChatGPT or Claude, pastes in their notes, and copies the JSON back into the import screen. If the JSON is wrong, they go round the loop again. The imported quiz is saved straight away, without the user ever seeing the questions, so mistakes only turn up later, while they're answering. When a question turns out to be wrong or weak, there is no way to fix it from its source, and no way to get more questions from the same material without doing the whole manual loop again.
+
+Creating a quiz is also split in two: the wizard (build by hand) and import (save directly) behave differently and share nothing.
+
+## Solution
+
+Users who have been given access can generate a quiz from their **Study Notes** inside Skilloper. They paste text or upload a `.md`/`.txt` file, choose how many questions they want and an optional focus, and the server asks an LLM (OpenAI first) to write the questions in the background. The result arrives as a **Draft** in the same wizard used to build quizzes by hand. The user reviews and edits it there, and the quiz exists only once they save.
+
+All quiz creation is unified: building, importing and generating all produce a **Draft** in one wizard (Details → [Study Notes] → Questions → Review), and saving always goes through the same endpoint. Import no longer saves directly.
+
+**Study Notes** are stored with the quiz, so later the user can **generate more** questions or **regenerate** a single question from the quiz's edit view. While answering, users give questions a **Rating** (thumbs up or down, with an optional reason on a thumbs down). A thumbs down marks a question to fix and feeds the regeneration reason. A thumbs up marks a question as a good example for future generations.
+
+Admins decide who can generate and can see all users on an Admin → Users screen. A daily quota and a global switch keep costs under control.
+
+## User Stories
+
+### Unified creation wizard
+
+1. As a user, I want building, importing and generating a quiz to all start from the same "Add quiz" screen, so that I have one obvious place to create quizzes.
+2. As a user, I want every creation path to end in the same Details → Questions → Review wizard, so that I learn one way of reviewing and saving.
+3. As a user importing JSON, I want to see the imported questions in the wizard before anything is saved, so that I can catch mistakes before they reach my quiz list.
+4. As a user importing JSON, I want validation errors in my JSON reported with the same messages as today, so that I can fix the file.
+5. As a user importing JSON, I want the quiz's title, description, type and max options from the file to fill in the Details step, so that I don't type them again.
+6. As a user, I want to edit, delete and reorder imported or generated questions in the wizard exactly as I would hand-built ones, so that every Draft is fully under my control.
+7. As a user, I want to pick an optional collection in the Details step, so that a new quiz lands where it belongs without moving it afterwards.
+8. As a user, I want leaving the wizard with unsaved changes to ask me for confirmation, so that I don't lose a Draft by accident.
+9. As a user, I want saving the wizard to be the only thing that creates the quiz, so that nothing appears in my list until I accept it.
+10. As a user who prefers the manual approach, I want the copy-paste prompt on the import help screen to keep working, so that I can still use any LLM chat, even without generation access.
+
+### Generating a new quiz
+
+11. As a user with generation access, I want a "Generate" option on the "Add quiz" screen, so that I can create a quiz from my Study Notes.
+12. As a user without generation access, I want the Generate option hidden, so that I'm not offered something I can't use.
+13. As a user generating a quiz, I want to fill in Details (title, description, type, max options, collection) first, as in the other paths, so that the flow is familiar.
+14. As a user, I want a Study Notes step where I can paste text, so that I can generate from notes I have open elsewhere.
+15. As a user, I want to upload a `.md` or `.txt` file as my Study Notes, so that I don't have to copy large files by hand.
+16. As a user, I want a live size indicator showing KB used, the limit and an approximate page count, so that I understand how much material I can use.
+17. As a user, I want to be stopped before submitting if my Study Notes are over the size limit, so that I don't wait only to fail.
+18. As a user, I want to choose how many questions to generate, up to a maximum, so that the quiz is the size I want.
+19. As a user, I want to give an optional focus (for example "only chapter 3"), so that the questions cover what I care about.
+20. As a user, I want the max options I set in Details to limit the generated questions, so that the questions fit the quiz settings.
+21. As a user, I want to be told that my Study Notes are sent to OpenAI to generate the questions, so that I can decide whether to share the material.
+22. As a user, I want to see a waiting state while the Generation runs, so that I know it's working and roughly what's happening.
+23. As a user, I want the generated questions to appear in the Questions step when the Generation finishes, so that I can review them right away.
+24. As a user, I want the questions to use only facts from my Study Notes, in the same language as the notes, so that I practise what I'm studying.
+25. As a user, I want each generated question to include an explanation, rephrasings, option variants and extra options as in the manual prompt, so that generated quizzes are as rich as well-made imports.
+26. As a user, I want to be told how many generated questions were dropped for being invalid, so that I know why I got fewer than I asked for.
+27. As a user, I want a clear message when a Generation fails (provider error, no valid questions, interrupted by a restart), so that I know to retry.
+28. As a user whose Study Notes contained images or embedded base64 images, I want them removed with a notice that only text is used, so that I understand why diagrams aren't reflected.
+29. As a user, I want my Study Notes to be stored with the quiz when I save a generated Draft, so that I can generate more or regenerate later without uploading them again.
+30. As a user who closed the wizard before saving a generated Draft, I want the Generate screen to offer "Resume" or "Discard" for my most recent unsaved Generation, so that I don't lose questions I've already used quota on.
+31. As a user, I want to be told I can't start a second Generation while one is still pending, so that I understand why my request was refused.
+
+### Generate more and regenerate
+
+32. As a user editing a quiz that has Study Notes, I want a "Generate more" action in the Questions step, so that I can add new questions from the same material.
+33. As a user generating more, I want to choose the count and an optional focus, so that I can expand a specific area.
+34. As a user generating more, I want new questions that don't repeat ones already in the quiz, so that the quiz grows instead of duplicating itself.
+35. As a user generating more, I want my thumbs-up questions used as examples of the style I like, so that new questions match the ones I rated well.
+36. As a user, I want newly generated questions marked "new" in the list until I save, so that I can tell them apart and review them.
+37. As a user, I want a "Regenerate" action on each question card of a quiz that has Study Notes, so that I can replace one weak question.
+38. As a user regenerating a question, I want to give an optional reason, so that the replacement fixes what was wrong.
+39. As a user regenerating a thumbs-down question, I want the reason pre-filled from my Rating, so that I don't have to explain twice.
+40. As a user, I want a warning before regenerating a thumbs-up question, so that I don't replace a good question by accident.
+41. As a user, I want a regenerated question marked "replaced" until I save, so that I can compare and undo by discarding changes.
+42. As a user, I want nothing generated to be saved until I press "Save Changes", so that follow-up Generations go through the same review as new quizzes.
+43. As a user editing a quiz built by hand or imported, I don't want to see Generate more or Regenerate, so that I'm not offered actions that need Study Notes.
+
+### Ratings
+
+44. As a user in practice mode, I want to give a question a thumbs up or thumbs down after its feedback and explanation are shown, so that I can rate it once I know the correct answer.
+45. As a user in exam mode, I want to rate questions on the results screen, where the correct answers are revealed, so that my Rating isn't a guess.
+46. As a user giving a thumbs down, I want optional quick reasons (wrong answer, unclear, too easy, off-topic) and free text, so that I can say what's wrong quickly.
+47. As a user, I want to change or remove a Rating later, so that it reflects what I currently think.
+48. As a user, I want to rate any question, including hand-built and imported ones, so that I can mark anything that needs fixing.
+49. As a user editing a quiz, I want to see each question's Rating in the Questions step, so that I know which ones to fix.
+50. As a user, I want a question's Rating kept when I save the quiz, so that editing other questions doesn't wipe my Ratings.
+51. As a user, I want a question's Rating cleared when I edit or regenerate that question, so that old feedback doesn't stick to new content.
+52. As a user, I want my past attempt results unchanged when questions are regenerated, so that my history stays accurate.
+
+### Access, quota and admin
+
+53. As an admin, I want an Admin → Users screen listing all users and whether each can generate, so that I can manage access without curl.
+54. As an admin, I want to turn generation access on or off per user with a switch, so that I control who uses the paid feature.
+55. As an admin, I want unlimited generation without needing the per-user switch, so that I can always test and use the feature.
+56. As a non-admin, I want the Admin → Users screen hidden and its endpoints refused, so that access management stays with admins.
+57. As a user with access, I want a daily quota on questions generated, and to be told how many I have left when I exceed it, so that I understand the limit.
+58. As a user, I don't want failed Generations counted against my quota, so that errors on the provider's side don't cost me.
+59. As the operator, I want a single setting that turns generation off entirely, so that I can stop costs immediately.
+60. As the operator, I want the provider key, model, quota and size limits set by environment variables, so that I can tune them without code changes.
+61. As the operator, I want Generation records (which contain a copy of the Study Notes) deleted automatically after 7 days, so that old notes don't pile up.
+62. As the operator, I want Generations interrupted by a restart marked failed at startup, so that none stay pending forever.
+
+## Implementation Decisions
+
+### Domain
+
+- Use the glossary terms throughout code and UI: **Quiz**, **Question**, **Draft**, **Rating**, **Study Notes**, **Generation**.
+- The Flutter wizard model already called `DraftQuiz` / `DraftQuestion` *is* the **Draft**. There is no separate review screen: the wizard is the review, and saving is accepting.
+
+### Unified creation (ADR 0001)
+
+- `POST /quizzes?dry_run=true` accepts the same inputs as `POST /quizzes` (a multipart file in either import format, or a JSON body), runs the same conversion and validation, and returns `200` with the quiz in the same shape as `GET /quizzes/:id?view=edit`, without an `id`. Nothing is saved.
+- The import screen calls the dry run and opens the wizard with the result as a pre-filled Draft in create mode, never edit mode. Import no longer saves directly.
+- The import endpoint's `title` / `description` / `type` / `max_options` query parameters, which are checked but never applied, are removed.
+- The wizard gets a way to start from a pre-filled Draft (without an `id`) and an optional starting step.
+- Details gains an optional collection picker for all paths. Create accepts a collection ID.
+- The Add Quiz screen offers Build, Import and (if `can_generate`) Generate.
+
+### Quiz generator module (provider boundary)
+
+- A deep module with a small interface: given generation input (settings, Study Notes, optional focus, existing questions to avoid, liked questions as examples, and for regenerate the current question plus a reason), it returns questions in the simple import format, or an error. This is the only part that talks to an outside service.
+- First implementation: OpenAI, using structured output with a JSON schema for the simple import format. Configured by `OPENAI_API_KEY` and `OPENAI_MODEL`. The chosen model must support structured output.
+- The prompt is a server-side file embedded in the binary, adapted from the copy-paste prompt (no settings block; settings filled in from the request). The copy-paste prompt on the help screen stays separate.
+- The provider is chosen by configuration so a second provider (such as the Claude API) can be added later without changing callers.
+
+### Generation (ADR 0002)
+
+- New stored resource **Generation**: owner, kind (`new`, `more`, `regenerate`), optional quiz ID, Study Notes snapshot (for `new`), requested question count, focus, reason, status (`pending`, `completed`, `failed`), error message, resulting Draft (same shape as the dry-run response), count of dropped questions, whether images were stripped, timestamps.
+- `POST /generations` → `202 {id, status: "pending"}`. Three body forms:
+  - new: `{study_notes, question_count, focus?, max_options}`
+  - more: `{quiz_id, question_count, focus?}`
+  - regenerate: `{quiz_id, question: {…current content…}, reason?}`. It sends content rather than an ID, because question IDs change on every save.
+- `GET /generations/:id` → `{status, error?, draft?, dropped_count, images_stripped}`. Owner only.
+- A way for the app to find the user's most recent completed, unsaved `new` Generation, for Resume (for example a filtered `GET /generations`), and to discard it.
+- The work runs in a goroutine in the API process. The app polls.
+- LLM output passes through the same converter and validation as import. Invalid questions are dropped and counted. If none remain, the Generation fails.
+- Before measuring and sending, the server strips Markdown image syntax and base64 data URIs from Study Notes and records that it did.
+- Rules checked when a Generation is created:
+  - generation is enabled globally
+  - the user is an admin or has `can_generate`
+  - the user has no other pending Generation
+  - Study Notes are within the byte limit (default 100 KB)
+  - question count ≤ 30
+  - the daily quota is not exceeded: the sum of requested questions over the user's non-failed Generations in the last 24 hours (default 100; admins unlimited)
+  - for `more` / `regenerate`, the user owns the quiz and the quiz has Study Notes
+- At startup, pending Generations become failed ("interrupted, try again"). Generations older than 7 days are deleted (on startup and/or when new Generations are created).
+- Failures and refusals use the existing `AppError` codes pattern (for example generation disabled, no access, already pending, quota exceeded, notes too large, no Study Notes).
+
+### Quiz changes
+
+- Quiz gains a **Study Notes** text column (nullable). Quizzes built by hand or imported have none.
+- `POST /quizzes` accepts an optional `generation_id`. The server checks that the Generation is the caller's, is `new` and is completed, copies its Study Notes onto the new quiz, and marks the Generation as saved so Resume no longer offers it.
+- The edit view (`GET /quizzes/:id?view=edit`) reports whether the quiz has Study Notes. The notes themselves don't need to be returned for the first version.
+
+### Ratings
+
+- Question gains `rating` (`up` | `down` | null) and `rating_reason` (nullable text, used only with `down`).
+- Setting and clearing during play: `PUT /quizzes/:id/questions/:qid/rating` with `{rating, reason?}`, and `DELETE` on the same path. Owner only. This works during an attempt because question IDs are stable then.
+- `PUT /quizzes/:id` accepts `rating` / `rating_reason` per question, so Ratings survive the delete-and-recreate save. The wizard clears them for questions that were edited or regenerated.
+- The edit view and the attempt or results views return the Rating so the UI can show it.
+
+### Users and admin
+
+- User gains `can_generate` (boolean, default false).
+- `GET /users/me` returns `can_generate` (true for admins).
+- `GET /users` (admin only) lists users with ID, username, admin flag and `can_generate`.
+- `PATCH /users/:id` (admin only) accepts `{can_generate}`.
+- The Flutter app gets an admin-only Admin → Users screen: a list with a switch per user.
+
+### Configuration
+
+- New environment variables:
+  - `GENERATION_ENABLED`
+  - `OPENAI_API_KEY`, `OPENAI_MODEL`
+  - `GENERATION_DAILY_QUESTION_QUOTA` (default 100)
+  - `GENERATION_MAX_NOTES_BYTES` (default 100 KB)
+  - `GENERATION_MAX_QUESTIONS` (default 30)
+- If generation is enabled without a key, the server refuses to start (or turns generation off and logs a warning). Choose one and document it in `.env.example`.
+
+### Suggested delivery order
+
+Each step is shippable on its own:
+
+1. Unified wizard: dry run, import into the wizard, collection picker.
+2. Ratings.
+3. Access: `can_generate` and the admin Users screen.
+4. Generation: new quiz first, then generate more and regenerate, then Resume.
+
+## Testing Decisions
+
+- Good tests check behaviour you can observe at the module's boundary (HTTP status codes, response bodies, what's stored as seen through later requests), not internal functions or GORM calls. A refactor that keeps behaviour the same must not break tests.
+- **Seam A (main seam, new): the API router over HTTP.** Build the real server with a SQLite database per test (SQLite is already the default driver, so this is just a fresh test database, in-memory or a temporary file) and inject a **fake quiz generator** in place of OpenAI. Cover:
+  - dry run (both import formats, validation errors, nothing saved)
+  - create with `generation_id` (notes copied, ownership and status checks)
+  - the Generation lifecycle: pending → completed or failed, dropped questions, failure when nothing is valid, image stripping
+  - every refusal rule: disabled, no access, already pending, quota (including failed ones not counting), size limits, missing Study Notes, not the owner
+  - restart recovery and cleanup after 7 days
+  - Rating set and clear, Ratings carried through `PUT`
+  - admin `/users` endpoints and refusal for non-admins
+  - `can_generate` in `/users/me`
+
+  The fake generator must be able to return valid, partly invalid and empty output, return errors, and block until released, so tests can observe the pending state.
+- **Seam B (existing): Flutter `DraftQuiz` / `DraftQuestion` model tests.** Cover loading a Draft from a dry-run or Generation response in create mode (no `id`), 0-based to 1-based answers, merging questions from "generate more" (marked new), replacing a question (marked replaced, Rating cleared), keeping Ratings through `toJson`, and clearing them on edit. Prior art: the existing Draft quiz model tests in the app's test folder.
+- **Seam C (new, thin): the OpenAI generator against a fake OpenAI HTTP server (`httptest`).** Check that the request carries the model, the schema, the settings, the existing and liked questions, and the reason; that structured replies are parsed into the simple format; and that HTTP or provider errors come back as errors. No calls to the real OpenAI in tests.
+- No widget tests for the wizard screens (there are none today, and seam B covers their logic).
+- Prior art on the Go side: service tests next to the services they test (auth, format converter, parser registry) and the static server test, which already uses `httptest`.
+
+## Out of Scope
+
+- PDF, DOCX, URL and image input. Images are stripped from Study Notes, not used.
+- Adding to or replacing a quiz's Study Notes after it's created, and showing them in the edit view.
+- A second LLM provider (the interface allows one later).
+- A durable job queue. Generations running during a restart are lost (ADR 0002).
+- Streaming questions as they're generated.
+- Fixing the existing issue that editing a quiz breaks any attempt on it that is still in progress (question IDs change on save). Generate more and regenerate inherit this but don't make it worse.
+- Quality dashboards or analytics based on Ratings.
+- Admin management beyond `can_generate` (roles, user deletion, and so on).
+- Sharing quizzes between users. Ratings are a single value per question because quizzes are private.
+
+## Further Notes
+
+- The copy-paste prompt in the docs and its copy on the import help screen stay as the manual fallback and are not changed by this work.
+- `docs/api-endpoints.md` and `docs/quiz-schema.md` must be updated for: dry run, `/generations`, Ratings, `/users` admin endpoints, the new create fields (`generation_id`, collection), and the removed import query parameters.
+- Question limits declared in code but not enforced (max questions per quiz, max alternative questions, max extra options) matter more once an LLM writes the content. The shared validation should enforce them, since generated output goes through it.
+- Out-of-range answer indices are currently dropped silently during validation. For generated content it may be better to treat them as invalid questions (and count them as dropped). Decide this when implementing the shared validation.
