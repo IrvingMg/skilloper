@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -129,8 +128,10 @@ func (h *QuizHandler) CreateQuiz(c *gin.Context) {
 	userID := middleware.GetUserID(c)
 	contentType := c.ContentType()
 
+	dryRun := c.Query("dry_run") == "true"
+
 	if contentType == "multipart/form-data" || c.Request.MultipartForm != nil {
-		h.handleImport(c, userID)
+		h.handleImport(c, userID, dryRun)
 		return
 	}
 
@@ -139,6 +140,11 @@ func (h *QuizHandler) CreateQuiz(c *gin.Context) {
 	var req models.CreateQuizRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		h.errH.Handle(c, apperrors.ErrInvalidJSONFormat, "parse_create_request")
+		return
+	}
+
+	if dryRun {
+		h.respondDryRun(c, req)
 		return
 	}
 
@@ -278,7 +284,7 @@ func (h *QuizHandler) BulkDeleteQuizzes(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *QuizHandler) handleImport(c *gin.Context, userID uint) {
+func (h *QuizHandler) handleImport(c *gin.Context, userID uint, dryRun bool) {
 	h.log.Debug("Importing quiz from file")
 
 	file, err := c.FormFile("file")
@@ -301,37 +307,17 @@ func (h *QuizHandler) handleImport(c *gin.Context, userID uint) {
 
 	h.log.Debug("Processing uploaded file", zap.String("filename", file.Filename), zap.Int64("size", file.Size))
 
-	title := c.Query("title")
-	description := c.Query("description")
-
-	if len(title) > models.MaxTitleLength {
-		h.errH.Handle(c, apperrors.NewValidationError("TITLE_TOO_LONG",
-			fmt.Sprintf("title exceeds %d character limit", models.MaxTitleLength)), "parse_metadata")
-		return
-	}
-	if len(description) > models.MaxDescriptionLength {
-		h.errH.Handle(c, apperrors.NewValidationError("DESCRIPTION_TOO_LONG",
-			fmt.Sprintf("description exceeds %d character limit", models.MaxDescriptionLength)), "parse_metadata")
-		return
-	}
-
-	metadata := services.ParserMetadata{
-		Title:       title,
-		Description: description,
-		Type:        c.Query("type"),
-	}
-
-	if maxOpts := c.Query("max_options"); maxOpts != "" {
-		n, err := strconv.Atoi(maxOpts)
-		if err != nil || n < models.MinOptionsLimit || n > models.MaxOptionsLimit {
-			h.errH.Handle(c, apperrors.NewValidationError("INVALID_MAX_OPTIONS",
-				fmt.Sprintf("max_options must be a number between %d and %d", models.MinOptionsLimit, models.MaxOptionsLimit)), "parse_metadata")
+	if dryRun {
+		req, err := h.service.ParseImportFile(file)
+		if err != nil {
+			h.errH.Handle(c, err, "parse_import_file")
 			return
 		}
-		metadata.MaxOptions = n
+		h.respondDryRun(c, *req)
+		return
 	}
 
-	quiz, err := h.service.ImportFromFile(file, metadata, userID)
+	quiz, err := h.service.ImportFromFile(file, userID)
 	if err != nil {
 		h.errH.Handle(c, err, "import_quiz")
 		return
@@ -343,4 +329,62 @@ func (h *QuizHandler) handleImport(c *gin.Context, userID uint) {
 		zap.Int("questions", quiz.QuestionCount))
 
 	c.JSON(http.StatusCreated, quiz)
+}
+
+func (h *QuizHandler) respondDryRun(c *gin.Context, req models.CreateQuizRequest) {
+	draft, err := h.service.DryRun(req)
+	if err != nil {
+		h.errH.Handle(c, err, "dry_run_quiz")
+		return
+	}
+	c.JSON(http.StatusOK, draft)
+}
+
+func parseQuizAndQuestionIDs(c *gin.Context) (uint, uint, error) {
+	quizID, err := strconv.Atoi(c.Param("id"))
+	if err != nil || quizID <= 0 {
+		return 0, 0, apperrors.ErrInvalidQuizID
+	}
+	questionID, err := strconv.Atoi(c.Param("qid"))
+	if err != nil || questionID <= 0 {
+		return 0, 0, apperrors.ErrInvalidQuestionID
+	}
+	return uint(quizID), uint(questionID), nil
+}
+
+// SetRating handles PUT /quizzes/:id/questions/:qid/rating
+func (h *QuizHandler) SetRating(c *gin.Context) {
+	quizID, questionID, err := parseQuizAndQuestionIDs(c)
+	if err != nil {
+		h.errH.Handle(c, err, "parse_rating_ids")
+		return
+	}
+
+	var req models.SetRatingRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		h.errH.Handle(c, apperrors.ErrInvalidJSONFormat, "parse_rating_request")
+		return
+	}
+
+	rating, err := h.service.SetRating(quizID, questionID, middleware.GetUserID(c), req)
+	if err != nil {
+		h.errH.Handle(c, err, "set_rating")
+		return
+	}
+	c.JSON(http.StatusOK, rating)
+}
+
+// ClearRating handles DELETE /quizzes/:id/questions/:qid/rating
+func (h *QuizHandler) ClearRating(c *gin.Context) {
+	quizID, questionID, err := parseQuizAndQuestionIDs(c)
+	if err != nil {
+		h.errH.Handle(c, err, "parse_rating_ids")
+		return
+	}
+
+	if err := h.service.ClearRating(quizID, questionID, middleware.GetUserID(c)); err != nil {
+		h.errH.Handle(c, err, "clear_rating")
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

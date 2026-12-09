@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
+	"github.com/irvingmg/skilloper/skilloper-api/internal/generator"
 	"github.com/irvingmg/skilloper/skilloper-api/internal/handlers"
 	"github.com/irvingmg/skilloper/skilloper-api/internal/middleware"
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
@@ -40,6 +41,8 @@ type Server struct {
 	httpServer *http.Server
 	embeddedFS embed.FS
 
+	quizGenerator generator.QuizGenerator
+
 	rateLimiters      *middleware.RateLimiters
 	authService       *services.AuthService
 	authHandler       *handlers.AuthHandler
@@ -47,11 +50,26 @@ type Server struct {
 	collectionHandler *handlers.CollectionHandler
 	attemptHandler    *handlers.AttemptHandler
 	answerHandler     *handlers.AnswerHandler
+	userHandler       *handlers.UserHandler
+	generationHandler *handlers.GenerationHandler
+	generationService *services.GenerationService
 	healthHandler     *handlers.HealthHandler
 }
 
 func (s *Server) SetStaticFS(fs embed.FS) {
 	s.embeddedFS = fs
+}
+
+// SetQuizGenerator overrides the LLM provider built from configuration.
+func (s *Server) SetQuizGenerator(g generator.QuizGenerator) {
+	s.quizGenerator = g
+}
+
+// WaitForGenerations blocks until running Generations finish.
+func (s *Server) WaitForGenerations() {
+	if s.generationService != nil {
+		s.generationService.Wait()
+	}
 }
 
 func New(cfg *config.Config, db *gorm.DB, log *zap.Logger) *Server {
@@ -134,6 +152,14 @@ func (s *Server) setupServices() {
 	s.attemptHandler = handlers.NewAttemptHandler(attemptService, errHandler, s.log)
 	s.answerHandler = handlers.NewAnswerHandler(answerService, errHandler, s.log)
 	s.healthHandler = handlers.NewHealthHandler(healthService, s.log)
+	s.userHandler = handlers.NewUserHandler(services.NewUserService(s.db), errHandler)
+
+	if s.quizGenerator == nil && s.config.Generation.Enabled {
+		s.quizGenerator = generator.NewOpenAI(s.config.Generation.OpenAIAPIKey, s.config.Generation.OpenAIModel)
+	}
+	s.generationService = services.NewGenerationService(s.db, s.log, s.config.Generation, s.quizGenerator, quizService)
+	s.generationService.RecoverAndCleanup()
+	s.generationHandler = handlers.NewGenerationHandler(s.generationService, errHandler)
 }
 
 func (s *Server) setupRoutes() {
@@ -158,6 +184,10 @@ func (s *Server) setupRoutes() {
 		protected.POST("/users/me/deletion", s.authHandler.DeleteAccount)
 		protected.DELETE("/sessions", s.authHandler.Logout)
 
+		// Admin routes
+		protected.GET("/users", middleware.RequireAdmin(), s.userHandler.ListUsers)
+		protected.PATCH("/users/:id", middleware.RequireAdmin(), s.userHandler.UpdateUser)
+
 		// Quiz routes
 		protected.GET("/quizzes/summaries", s.quizHandler.GetQuizSummaries)
 		protected.GET("/quizzes/:id", s.quizHandler.GetQuiz)
@@ -167,6 +197,8 @@ func (s *Server) setupRoutes() {
 		protected.PATCH("/quizzes/:id/collection", s.quizHandler.UpdateQuizCollection)
 		protected.POST("/quizzes/bulk-collection", s.quizHandler.BulkUpdateQuizCollection)
 		protected.POST("/quizzes/bulk-delete", s.quizHandler.BulkDeleteQuizzes)
+		protected.PUT("/quizzes/:id/questions/:qid/rating", s.quizHandler.SetRating)
+		protected.DELETE("/quizzes/:id/questions/:qid/rating", s.quizHandler.ClearRating)
 
 		// Collection routes
 		protected.GET("/collections", s.collectionHandler.GetCollections)
@@ -181,6 +213,12 @@ func (s *Server) setupRoutes() {
 		protected.PATCH("/attempts/:id", s.attemptHandler.UpdateAttempt)
 		protected.GET("/attempts", s.attemptHandler.GetAttempts)
 		protected.GET("/attempts/:id", s.attemptHandler.GetAttempt)
+
+		// Generation routes
+		protected.POST("/generations", s.generationHandler.CreateGeneration)
+		protected.GET("/generations", s.generationHandler.ListGenerations)
+		protected.GET("/generations/:id", s.generationHandler.GetGeneration)
+		protected.DELETE("/generations/:id", s.generationHandler.DeleteGeneration)
 
 		// Answer routes
 		protected.POST("/answers", s.answerHandler.CreateAnswer)

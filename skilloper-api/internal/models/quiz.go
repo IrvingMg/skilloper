@@ -12,6 +12,9 @@ const (
 
 	QuizTypePractice = "practice"
 	QuizTypeExam     = "exam"
+
+	RatingUp   = "up"
+	RatingDown = "down"
 )
 
 type Quiz struct {
@@ -22,6 +25,7 @@ type Quiz struct {
 	Description  string     `json:"description"`
 	Type         string     `json:"type" gorm:"not null;default:'practice'"` // "practice" or "exam"
 	MaxOptions   int        `json:"max_options" gorm:"not null;default:4"`   // Maximum options per question
+	StudyNotes   *string    `json:"-" gorm:"type:text"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 	Questions    []Question `json:"questions" gorm:"foreignKey:QuizID"`
@@ -40,6 +44,8 @@ type Question struct {
 	CorrectAnswers       string    `json:"correct_answers"` // JSON []int
 	OptionVariants       string    `json:"option_variants"`
 	Explanation          string    `json:"explanation"`
+	Rating               *string   `json:"rating"`
+	RatingReason         *string   `json:"rating_reason"`
 	CreatedAt            time.Time `json:"created_at"`
 	UpdatedAt            time.Time `json:"updated_at"`
 }
@@ -74,6 +80,9 @@ type CreateQuizRequest struct {
 	Type        string            `json:"type"`                  // "practice" or "exam"
 	MaxOptions  int               `json:"max_options,omitempty"` // Optional, defaults to 4 if 0
 	Questions   []QuestionRequest `json:"questions"`
+	// Create only
+	CollectionID *uint `json:"collection_id,omitempty"`
+	GenerationID *uint `json:"generation_id,omitempty"`
 }
 
 type QuestionRequest struct {
@@ -87,6 +96,8 @@ type QuestionRequest struct {
 	CorrectAnswers       []int      `json:"correct_answers"`
 	OptionVariants       [][]string `json:"option_variants,omitempty"`
 	Explanation          string     `json:"explanation,omitempty"`
+	Rating               *string    `json:"rating,omitempty"`
+	RatingReason         *string    `json:"rating_reason,omitempty"`
 }
 
 type QuizSummary struct {
@@ -105,13 +116,14 @@ type QuizSummary struct {
 
 // questionResponseBase contains shared fields for question responses (unexported, for embedding only)
 type questionResponseBase struct {
-	ID           uint     `json:"id"`
+	ID           uint     `json:"id,omitempty"`
 	QuestionType string   `json:"question_type"`
 	Question     string   `json:"question"`
 	Code         string   `json:"code,omitempty"`
 	Language     string   `json:"language,omitempty"`
 	Options      []string `json:"options,omitempty"`
 	Explanation  string   `json:"explanation,omitempty"`
+	Rating       *string  `json:"rating"`
 }
 
 // QuestionResponse is the response DTO for questions (answers hidden for quiz play)
@@ -127,6 +139,7 @@ type QuestionResponseWithAnswers struct {
 	AlternativeQuestions []string   `json:"alternative_questions,omitempty"`
 	ExtraOptions         []string   `json:"extra_options,omitempty"`
 	OptionVariants       [][]string `json:"option_variants,omitempty"`
+	RatingReason         *string    `json:"rating_reason"`
 }
 
 // quizResponseBase contains shared fields for quiz responses (unexported, for embedding only)
@@ -149,7 +162,27 @@ type QuizResponse struct {
 // QuizResponseWithAnswers includes correct answers (for edit mode)
 type QuizResponseWithAnswers struct {
 	quizResponseBase
-	Questions []QuestionResponseWithAnswers `json:"questions"`
+	HasStudyNotes bool                          `json:"has_study_notes"`
+	Questions     []QuestionResponseWithAnswers `json:"questions"`
+}
+
+type SetRatingRequest struct {
+	Rating string  `json:"rating"`
+	Reason *string `json:"reason,omitempty"`
+}
+
+type RatingResponse struct {
+	Rating       string  `json:"rating"`
+	RatingReason *string `json:"rating_reason"`
+}
+
+// DraftQuizResponse is unsaved quiz content (dry run or Generation), shaped like the edit view without ids.
+type DraftQuizResponse struct {
+	Title       string                        `json:"title"`
+	Description string                        `json:"description"`
+	Type        string                        `json:"type"`
+	MaxOptions  int                           `json:"max_options"`
+	Questions   []QuestionResponseWithAnswers `json:"questions"`
 }
 
 // Health check response

@@ -431,8 +431,30 @@ func (s *AttemptService) GetByID(userID uint, id uint) (*models.AttemptResponse,
 	return &response, nil
 }
 
+// currentRatings looks up live Ratings; questions replaced since the attempt have none.
+func (s *AttemptService) currentRatings(answers []models.AttemptAnswer) map[uint]*string {
+	ratings := make(map[uint]*string)
+	if len(answers) == 0 {
+		return ratings
+	}
+	ids := make([]uint, 0, len(answers))
+	for _, a := range answers {
+		ids = append(ids, a.QuestionID)
+	}
+	var questions []models.Question
+	if err := s.db.Select("id", "rating").Where("id IN ?", ids).Find(&questions).Error; err != nil {
+		s.log.Debug("Failed to load ratings", zap.Error(err))
+		return ratings
+	}
+	for _, q := range questions {
+		ratings[q.ID] = q.Rating
+	}
+	return ratings
+}
+
 func (s *AttemptService) convertToResponse(attempt models.QuizAttempt) models.AttemptResponse {
 	answers := make([]models.AttemptAnswerResponse, 0, len(attempt.Answers))
+	ratings := s.currentRatings(attempt.Answers)
 
 	for _, answer := range attempt.Answers {
 		userAnswers := []int{}
@@ -471,6 +493,7 @@ func (s *AttemptService) convertToResponse(attempt models.QuizAttempt) models.At
 			CorrectAnswers: correctAnswers,
 			Options:        options,
 			IsCorrect:      answer.IsCorrect,
+			Rating:         ratings[answer.QuestionID],
 		})
 	}
 

@@ -115,12 +115,7 @@ func (s *AuthService) Register(req models.RegisterRequest) (*models.LoginRespons
 		RefreshToken:          refreshToken,
 		ExpiresIn:             int(s.jwtExpiry.Seconds()),
 		RefreshTokenExpiresIn: int(s.refreshTokenExpiry.Seconds()),
-		User: models.UserResponse{
-			ID:        user.ID,
-			Username:  user.Username,
-			IsAdmin:   user.IsAdmin,
-			CreatedAt: user.CreatedAt,
-		},
+		User:                  models.NewUserResponse(user),
 	}, nil
 }
 
@@ -182,12 +177,7 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 		RefreshToken:          refreshToken,
 		ExpiresIn:             int(s.jwtExpiry.Seconds()),
 		RefreshTokenExpiresIn: int(s.refreshTokenExpiry.Seconds()),
-		User: models.UserResponse{
-			ID:        user.ID,
-			Username:  user.Username,
-			IsAdmin:   user.IsAdmin,
-			CreatedAt: user.CreatedAt,
-		},
+		User:                  models.NewUserResponse(user),
 	}, nil
 }
 
@@ -339,12 +329,8 @@ func (s *AuthService) GetUserByID(id uint) (*models.UserResponse, error) {
 		return nil, apperrors.NewDatabaseError("USER_LOOKUP_FAILED", "Failed to lookup user", result.Error)
 	}
 
-	return &models.UserResponse{
-		ID:        user.ID,
-		Username:  user.Username,
-		IsAdmin:   user.IsAdmin,
-		CreatedAt: user.CreatedAt,
-	}, nil
+	response := models.NewUserResponse(user)
+	return &response, nil
 }
 
 func (s *AuthService) generateToken(user models.User) (string, error) {
@@ -529,6 +515,9 @@ func (s *AuthService) DeleteAccount(userID uint, password string) error {
 			return err
 		}
 		if err := s.deleteUserQuizzes(tx, userID); err != nil {
+			return err
+		}
+		if err := tx.Where("user_id = ?", userID).Delete(&models.Generation{}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(user).Error

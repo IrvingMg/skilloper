@@ -1,0 +1,384 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
+)
+
+const studyNotes = "# TCP\nTCP is a transport layer protocol."
+
+func newGeneration(notes string, count int) map[string]any {
+	return map[string]any{"study_notes": notes, "question_count": count, "max_options": 4}
+}
+
+func startGeneration(t *testing.T, c *client, body map[string]any) any {
+	t.Helper()
+	res := c.do(http.MethodPost, "/api/v1/generations", body).expect(http.StatusAccepted).json()
+	if res["status"] != "pending" {
+		t.Fatalf("expected pending, got %v", res)
+	}
+	return res["id"]
+}
+
+func getGeneration(t *testing.T, c *client, id any) map[string]any {
+	t.Helper()
+	return c.do(http.MethodGet, fmt.Sprintf("/api/v1/generations/%v", id), nil).expect(http.StatusOK).json()
+}
+
+func waitForGeneration(t *testing.T, c *client, id any) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		g := getGeneration(t, c, id)
+		if g["status"] != "pending" {
+			return g
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("generation %v still pending", id)
+	return nil
+}
+
+func draftQuestions(g map[string]any) []any {
+	return g["draft"].(map[string]any)["questions"].([]any)
+}
+
+func TestNewGenerationLifecycle(t *testing.T) {
+	api := newTestAPI(t)
+	gen := blockingGenerator()
+	api.restart(gen)
+	alice := api.createUser("alice_user", true)
+
+	body := newGeneration(studyNotes, 3)
+	body["focus"] = "only TCP"
+	body["max_options"] = 5
+	id := startGeneration(t, alice, body)
+	<-gen.started
+
+	if g := getGeneration(t, alice, id); g["status"] != "pending" || g["draft"] != nil {
+		t.Fatalf("expected pending without draft, got %v", g)
+	}
+
+	gen.releaseAll()
+	g := waitForGeneration(t, alice, id)
+	if g["status"] != "completed" || g["dropped_count"] != float64(0) || g["images_stripped"] != false {
+		t.Fatalf("unexpected generation: %v", g)
+	}
+	questions := draftQuestions(g)
+	if len(questions) != 3 {
+		t.Fatalf("expected 3 questions, got %d", len(questions))
+	}
+	first := questions[0].(map[string]any)
+	if _, hasID := first["id"]; hasID {
+		t.Errorf("draft questions must not carry ids: %v", first)
+	}
+	assertInts(t, first["correct_answers"], 1)
+	if g["draft"].(map[string]any)["max_options"] != float64(5) {
+		t.Errorf("draft should carry max_options: %v", g["draft"])
+	}
+
+	in := gen.lastInput()
+	if in.StudyNotes != studyNotes || in.Focus != "only TCP" || in.Settings.QuestionCount != 3 || in.Settings.MaxOptions != 5 {
+		t.Errorf("unexpected generator input: %+v", in)
+	}
+}
+
+func TestGenerationDropsInvalidQuestions(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+
+	tooManyOptions := validQuestion("Five options?")
+	tooManyOptions.Options = []string{"a", "b", "c", "d", "e"}
+	outOfRange := validQuestion("Out of range?")
+	outOfRange.Answer = []string{"7"}
+	api.generator().returns(validQuestion("Good one?"), invalidQuestion(), tooManyOptions, outOfRange, validQuestion("Good two?"))
+
+	g := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 5)))
+	if g["status"] != "completed" || g["dropped_count"] != float64(3) {
+		t.Fatalf("expected 3 dropped, got %v", g)
+	}
+	questions := draftQuestions(g)
+	if len(questions) != 2 || questions[1].(map[string]any)["question"] != "Good two?" {
+		t.Errorf("unexpected questions: %v", questions)
+	}
+}
+
+func TestGenerationFailures(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+
+	api.generator().returns(invalidQuestion())
+	g := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))
+	if g["status"] != "failed" || !strings.Contains(g["error"].(string), "No valid questions") {
+		t.Errorf("expected failure for no valid questions, got %v", g)
+	}
+
+	api.generator().fails("provider exploded")
+	g = waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))
+	if g["status"] != "failed" || g["error"] == "" || strings.Contains(g["error"].(string), "exploded") {
+		t.Errorf("expected generic provider failure, got %v", g)
+	}
+}
+
+func TestGenerationStripsImages(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+
+	notes := "Intro ![diagram](img/osi.png) text\n<img src=\"data:image/png;base64,iVBORw0KGgo=\"> end"
+	g := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(notes, 1)))
+	if g["images_stripped"] != true {
+		t.Errorf("expected images_stripped, got %v", g)
+	}
+	sent := api.generator().lastInput().StudyNotes
+	if strings.Contains(sent, "osi.png") || strings.Contains(sent, "base64") || !strings.Contains(sent, "Intro") || !strings.Contains(sent, "end") {
+		t.Errorf("images not stripped from notes: %q", sent)
+	}
+}
+
+func TestGenerationIsOwnerOnly(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	bob := api.createUser("bob_user", true)
+
+	id := startGeneration(t, alice, newGeneration(studyNotes, 1))
+	bob.do(http.MethodGet, fmt.Sprintf("/api/v1/generations/%v", id), nil).expectError(http.StatusNotFound, "GENERATION_NOT_FOUND")
+}
+
+func TestGenerationRefusals(t *testing.T) {
+	t.Run("disabled", func(t *testing.T) {
+		api := newTestAPI(t, func(c *config.Config) { c.Generation.Enabled = false })
+		admin := api.admin()
+		admin.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusServiceUnavailable, "GENERATION_DISABLED")
+	})
+
+	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxNotesBytes = 100 })
+	gen := blockingGenerator()
+	api.restart(gen)
+	plain := api.createUser("plain_user", false)
+	alice := api.createUser("alice_user", true)
+
+	plain.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusForbidden, "GENERATION_NOT_ALLOWED")
+	alice.do(http.MethodPost, "/api/v1/generations", newGeneration("   ", 1)).expectError(http.StatusBadRequest, "STUDY_NOTES_REQUIRED")
+	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(strings.Repeat("x", 101), 1)).expectError(http.StatusBadRequest, "STUDY_NOTES_TOO_LARGE")
+	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 31)).expectError(http.StatusBadRequest, "INVALID_QUESTION_COUNT")
+	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 0)).expectError(http.StatusBadRequest, "INVALID_QUESTION_COUNT")
+
+	// Images are stripped before measuring, so a large embedded image doesn't count.
+	withImage := studyNotes + "![big](data:image/png;base64," + strings.Repeat("A", 500) + ")"
+	startGeneration(t, alice, newGeneration(withImage, 1))
+	<-gen.started
+	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusConflict, "GENERATION_ALREADY_PENDING")
+
+	if gen.calls() != 1 {
+		t.Errorf("refused requests must not reach the generator, got %d calls", gen.calls())
+	}
+}
+
+func TestGenerationQuota(t *testing.T) {
+	api := newTestAPI(t, func(c *config.Config) { c.Generation.DailyQuestionQuota = 10 })
+	alice := api.createUser("alice_user", true)
+	admin := api.admin()
+
+	api.generator().fails("down")
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 8)))
+
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 6)))
+	res := alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 5))
+	res.expectError(http.StatusTooManyRequests, "GENERATION_QUOTA_EXCEEDED")
+	if !strings.Contains(res.json()["error"].(string), "4 of 10") {
+		t.Errorf("quota error should say what's left: %s", res.Body)
+	}
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 4)))
+
+	for range 2 {
+		waitForGeneration(t, admin, startGeneration(t, admin, newGeneration(studyNotes, 10)))
+	}
+}
+
+func TestSavingGeneratedDraftKeepsStudyNotes(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	bob := api.createUser("bob_user", true)
+
+	g := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 2)))
+	draft := g["draft"].(map[string]any)
+	draft["title"] = "Generated quiz"
+	draft["generation_id"] = g["id"]
+
+	bob.do(http.MethodPost, "/api/v1/quizzes", draft).expectError(http.StatusNotFound, "GENERATION_NOT_FOUND")
+
+	quiz := alice.do(http.MethodPost, "/api/v1/quizzes", draft).expect(http.StatusCreated).json()
+	if editView(t, alice, quiz["id"])["has_study_notes"] != true {
+		t.Errorf("saved quiz should keep study notes")
+	}
+	if getGeneration(t, alice, g["id"])["saved"] != true {
+		t.Errorf("generation should be marked saved")
+	}
+	alice.do(http.MethodPost, "/api/v1/quizzes", draft).expectError(http.StatusBadRequest, "GENERATION_ALREADY_SAVED")
+
+	handBuilt := createQuiz(t, alice, "Manual?")
+	if editView(t, alice, handBuilt["id"])["has_study_notes"] != false {
+		t.Errorf("hand-built quiz has no study notes")
+	}
+}
+
+func TestSavingPendingGenerationIsRefused(t *testing.T) {
+	api := newTestAPI(t)
+	api.restart(blockingGenerator())
+	alice := api.createUser("alice_user", true)
+
+	id := startGeneration(t, alice, newGeneration(studyNotes, 1))
+	body := map[string]any{"title": "Q", "generation_id": id, "questions": []any{
+		map[string]any{"question": "q", "options": []string{"a", "b"}, "correct_answers": []int{0}},
+	}}
+	alice.do(http.MethodPost, "/api/v1/quizzes", body).expectError(http.StatusBadRequest, "GENERATION_NOT_COMPLETED")
+}
+
+// quizWithNotes saves a generated quiz so it has Study Notes.
+func quizWithNotes(t *testing.T, c *client) map[string]any {
+	t.Helper()
+	g := waitForGeneration(t, c, startGeneration(t, c, newGeneration(studyNotes, 2)))
+	draft := g["draft"].(map[string]any)
+	draft["title"] = "Generated quiz"
+	draft["generation_id"] = g["id"]
+	return c.do(http.MethodPost, "/api/v1/quizzes", draft).expect(http.StatusCreated).json()
+}
+
+func TestGenerateMore(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	bob := api.createUser("bob_user", true)
+	quiz := quizWithNotes(t, alice)
+	liked := editQuestions(t, alice, quiz["id"])[1]
+	alice.do(http.MethodPut, ratingPath(quiz, liked["id"]), map[string]any{"rating": "up"}).expect(http.StatusOK)
+
+	api.generator().returns(validQuestion("Fresh one?"), validQuestion("Fresh two?"))
+	id := startGeneration(t, alice, map[string]any{"quiz_id": quiz["id"], "question_count": 2, "focus": "handshakes"})
+	g := waitForGeneration(t, alice, id)
+	if g["status"] != "completed" || g["kind"] != "more" || len(draftQuestions(g)) != 2 {
+		t.Fatalf("unexpected generation: %v", g)
+	}
+
+	in := api.generator().lastInput()
+	if in.StudyNotes != studyNotes || in.Focus != "handshakes" || in.Settings.QuestionCount != 2 || in.Settings.MaxOptions != 4 {
+		t.Errorf("unexpected input: %+v", in)
+	}
+	if len(in.ExistingQuestions) != 2 || in.ExistingQuestions[0].Answer[0] != "2" {
+		t.Errorf("existing questions should be sent in simple format: %+v", in.ExistingQuestions)
+	}
+	if len(in.LikedQuestions) != 1 || in.LikedQuestions[0].Question != liked["question"] {
+		t.Errorf("liked questions should be sent as examples: %+v", in.LikedQuestions)
+	}
+
+	if n := len(editQuestions(t, alice, quiz["id"])); n != 2 {
+		t.Errorf("generating must not change the saved quiz, got %d questions", n)
+	}
+
+	bob.do(http.MethodPost, "/api/v1/generations", map[string]any{"quiz_id": quiz["id"], "question_count": 1}).expectError(http.StatusForbidden, "NOT_QUIZ_OWNER")
+	manual := createQuiz(t, alice, "Manual?")
+	alice.do(http.MethodPost, "/api/v1/generations", map[string]any{"quiz_id": manual["id"], "question_count": 1}).expectError(http.StatusBadRequest, "QUIZ_HAS_NO_STUDY_NOTES")
+}
+
+func TestRegenerateQuestion(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	quiz := quizWithNotes(t, alice)
+
+	current := map[string]any{"question": "Weak?", "options": []string{"x", "y", "z"}, "correct_answers": []int{2}}
+	api.generator().returns(validQuestion("Better?"), validQuestion("Extra?"))
+	g := waitForGeneration(t, alice, startGeneration(t, alice, map[string]any{"quiz_id": quiz["id"], "question": current, "reason": "too easy"}))
+	if g["kind"] != "regenerate" || len(draftQuestions(g)) != 1 || draftQuestions(g)[0].(map[string]any)["question"] != "Better?" {
+		t.Fatalf("expected a single replacement, got %v", g)
+	}
+
+	in := api.generator().lastInput()
+	if in.CurrentQuestion == nil || in.CurrentQuestion.Question != "Weak?" || in.CurrentQuestion.Answer[0] != "3" {
+		t.Errorf("current question should be sent in simple format: %+v", in.CurrentQuestion)
+	}
+	if in.Reason != "too easy" || in.Settings.QuestionCount != 1 {
+		t.Errorf("unexpected input: %+v", in)
+	}
+}
+
+func TestRestartFailsPendingGenerations(t *testing.T) {
+	api := newTestAPI(t)
+	gen := blockingGenerator()
+	api.restart(gen)
+	alice := api.createUser("alice_user", true)
+	id := startGeneration(t, alice, newGeneration(studyNotes, 1))
+	<-gen.started
+	oldServer := api.srv
+
+	api.restart(newFakeGenerator())
+	alice = api.login("alice_user")
+	g := getGeneration(t, alice, id)
+	if g["status"] != "failed" || !strings.Contains(g["error"].(string), "interrupted") {
+		t.Fatalf("expected interrupted failure, got %v", g)
+	}
+
+	gen.releaseAll()
+	oldServer.WaitForGenerations()
+	if g := getGeneration(t, alice, id); g["status"] != "failed" {
+		t.Errorf("a late result must not revive an interrupted generation: %v", g)
+	}
+	startGeneration(t, alice, newGeneration(studyNotes, 1))
+}
+
+func TestOldGenerationsAreDeleted(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	oldID := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
+	recentID := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
+
+	api.db.Exec("UPDATE generations SET created_at = ? WHERE id = ?", time.Now().Add(-8*24*time.Hour), oldID)
+
+	api.restart(newFakeGenerator())
+	alice = api.login("alice_user")
+	alice.do(http.MethodGet, fmt.Sprintf("/api/v1/generations/%v", oldID), nil).expectError(http.StatusNotFound, "GENERATION_NOT_FOUND")
+	getGeneration(t, alice, recentID)
+}
+
+func TestResumeAndDiscard(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	bob := api.createUser("bob_user", true)
+
+	saved := quizWithNotes(t, alice)
+	_ = saved
+	api.generator().fails("down")
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))
+	older := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
+	latest := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
+
+	resumePath := "/api/v1/generations?kind=new&status=completed&saved=false"
+	list := alice.do(http.MethodGet, resumePath, nil).expect(http.StatusOK).list()
+	if len(list) != 2 || list[0].(map[string]any)["id"] != latest || list[1].(map[string]any)["id"] != older {
+		t.Fatalf("expected latest then older, got %v", list)
+	}
+	if _, hasDraft := list[0].(map[string]any)["draft"]; hasDraft {
+		t.Errorf("list should not carry drafts")
+	}
+	if len(bob.do(http.MethodGet, resumePath, nil).expect(http.StatusOK).list()) != 0 {
+		t.Errorf("bob must not see alice's generations")
+	}
+
+	bob.do(http.MethodDelete, fmt.Sprintf("/api/v1/generations/%v", latest), nil).expectError(http.StatusNotFound, "GENERATION_NOT_FOUND")
+	alice.do(http.MethodDelete, fmt.Sprintf("/api/v1/generations/%v", latest), nil).expect(http.StatusNoContent)
+	list = alice.do(http.MethodGet, resumePath, nil).expect(http.StatusOK).list()
+	if len(list) != 1 || list[0].(map[string]any)["id"] != older {
+		t.Errorf("expected only the older generation left, got %v", list)
+	}
+}
+
+func TestPendingGenerationCannotBeDiscarded(t *testing.T) {
+	api := newTestAPI(t)
+	api.restart(blockingGenerator())
+	alice := api.createUser("alice_user", true)
+	id := startGeneration(t, alice, newGeneration(studyNotes, 1))
+	alice.do(http.MethodDelete, fmt.Sprintf("/api/v1/generations/%v", id), nil).expectError(http.StatusBadRequest, "GENERATION_PENDING")
+}

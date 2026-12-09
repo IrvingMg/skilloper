@@ -19,11 +19,7 @@ func (m *mockParser) Parse(data []byte, metadata ParserMetadata) (*models.Create
 	if m.parseErr != nil {
 		return nil, m.parseErr
 	}
-	return &models.CreateQuizRequest{
-		Title:       metadata.Title,
-		Description: metadata.Description,
-		Type:        metadata.Type,
-	}, nil
+	return &models.CreateQuizRequest{Title: metadata.Filename}, nil
 }
 
 func (m *mockParser) CanParse(data []byte, filename string) bool {
@@ -43,7 +39,7 @@ func TestParserRegistry_Parse_SelectsFirstMatchingParser(t *testing.T) {
 		},
 	}
 
-	metadata := ParserMetadata{Title: "Test", Description: "Desc", Type: "practice"}
+	metadata := ParserMetadata{Filename: "Test"}
 	req, format, err := registry.Parse([]byte("data"), metadata)
 
 	if err != nil {

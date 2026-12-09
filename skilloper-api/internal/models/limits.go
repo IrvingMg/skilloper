@@ -13,6 +13,8 @@ const (
 	MaxAlternativeQuestions = 10
 	MaxExtraOptions         = 20
 
+	MaxRatingReasonLength = 500
+
 	StaleAttemptHours = 24
 
 	ScorePercentage = 100

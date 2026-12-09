@@ -26,7 +26,7 @@ func openConnection(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 		dialector = postgres.Open(cfg.DatabaseURL)
 	case config.DBDriverSQLite:
 		log.Info("Connecting to SQLite database", zap.String("path", cfg.DatabasePath))
-		dialector = sqlite.Open(cfg.DatabasePath + "?_foreign_keys=on")
+		dialector = sqlite.Open(cfg.DatabasePath + "?_foreign_keys=on&_busy_timeout=5000")
 	default:
 		return nil, fmt.Errorf("unsupported database driver: %s", cfg.DBDriver)
 	}
@@ -78,6 +78,7 @@ func New(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 		&models.Question{},
 		&models.QuizAttempt{},
 		&models.AttemptAnswer{},
+		&models.Generation{},
 	)
 	if err != nil {
 		log.Error("Failed to migrate database", zap.Error(err))

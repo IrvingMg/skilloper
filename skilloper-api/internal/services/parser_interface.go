@@ -7,11 +7,7 @@ import (
 )
 
 type ParserMetadata struct {
-	Title       string
-	Description string
-	Type        string
-	MaxOptions  int
-	Filename    string
+	Filename string
 }
 
 type QuizParser interface {

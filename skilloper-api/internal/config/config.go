@@ -56,6 +56,16 @@ type Config struct {
 	TLS                TLSConfig
 	StaticMode         string
 	StaticDir          string
+	Generation         GenerationConfig
+}
+
+type GenerationConfig struct {
+	Enabled            bool
+	OpenAIAPIKey       string
+	OpenAIModel        string
+	DailyQuestionQuota int
+	MaxNotesBytes      int
+	MaxQuestions       int
 }
 
 type DBPoolConfig struct {
@@ -130,6 +140,7 @@ func Load() *Config {
 		TLS:                parseTLSConfig(),
 		StaticMode:         getEnv("STATIC_MODE", DefaultStaticMode),
 		StaticDir:          getEnv("STATIC_DIR", ""),
+		Generation:         parseGenerationConfig(),
 	}
 
 	if cfg.DBDriver != DBDriverSQLite && cfg.DBDriver != DBDriverPostgres {
@@ -143,6 +154,9 @@ func Load() *Config {
 	}
 	if cfg.StaticMode == StaticModeDir && cfg.StaticDir == "" {
 		log.Fatal("STATIC_DIR is required when STATIC_MODE=dir")
+	}
+	if cfg.Generation.Enabled && cfg.Generation.OpenAIAPIKey == "" {
+		log.Fatal("OPENAI_API_KEY is required when GENERATION_ENABLED=true")
 	}
 	if len(cfg.JWTSecret) < MinJWTSecretLength {
 		log.Fatalf("JWT_SECRET must be at least %d characters long for security", MinJWTSecretLength)
@@ -322,5 +336,16 @@ func parseTLSConfig() TLSConfig {
 	return TLSConfig{
 		CertFile: certFile,
 		KeyFile:  keyFile,
+	}
+}
+
+func parseGenerationConfig() GenerationConfig {
+	return GenerationConfig{
+		Enabled:            getEnvBool("GENERATION_ENABLED", false),
+		OpenAIAPIKey:       getEnv("OPENAI_API_KEY", ""),
+		OpenAIModel:        getEnv("OPENAI_MODEL", "gpt-4.1-mini"),
+		DailyQuestionQuota: getEnvInt("GENERATION_DAILY_QUESTION_QUOTA", 100),
+		MaxNotesBytes:      getEnvInt("GENERATION_MAX_NOTES_BYTES", 100*1024),
+		MaxQuestions:       getEnvInt("GENERATION_MAX_QUESTIONS", 30),
 	}
 }

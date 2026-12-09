@@ -95,7 +95,7 @@ func (s *QuizService) GetPaginatedSummaries(params models.PaginationParams, user
 		Group("quiz_id")
 
 	result := s.db.Table("quizzes").
-		Select("quizzes.*, COALESCE(q.cnt, 0) as question_count, collections.name as collection_name").
+		Select("quizzes.id, quizzes.user_id, quizzes.collection_id, quizzes.title, quizzes.description, quizzes.type, quizzes.max_options, quizzes.created_at, quizzes.updated_at, COALESCE(q.cnt, 0) as question_count, collections.name as collection_name").
 		Joins("LEFT JOIN (?) as q ON quizzes.id = q.quiz_id", subquery).
 		Joins("LEFT JOIN collections ON quizzes.collection_id = collections.id")
 	if !isAdmin {
@@ -198,7 +198,8 @@ func (s *QuizService) GetByIDWithAnswers(id uint, userID uint, isAdmin bool) (*m
 	return &response, nil
 }
 
-func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models.QuizResponse, error) {
+// prepareQuiz runs the conversion and validation shared by create, dry run and Generations.
+func prepareQuiz(req models.CreateQuizRequest) (*models.Quiz, error) {
 	if req.Title == "" {
 		return nil, apperrors.ErrQuizTitleRequired
 	}
@@ -220,23 +221,18 @@ func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models
 		req.Type = models.QuizTypePractice
 	}
 
-	maxOptions := req.MaxOptions
-	if maxOptions == 0 {
-		maxOptions = models.DefaultMaxOptions
-	}
-	if maxOptions < models.MinOptionsLimit {
-		maxOptions = models.MinOptionsLimit
-	} else if maxOptions > models.MaxOptionsLimit {
-		maxOptions = models.MaxOptionsLimit
-	}
+	maxOptions := normalizeMaxOptions(req.MaxOptions)
 
 	if len(req.Questions) == 0 {
 		return nil, apperrors.NewValidationError("NO_QUESTIONS",
 			"quiz must have at least one question")
 	}
+	if len(req.Questions) > models.MaxQuestionsPerQuiz {
+		return nil, apperrors.NewValidationError("TOO_MANY_QUESTIONS",
+			fmt.Sprintf("quiz has %d questions, maximum is %d", len(req.Questions), models.MaxQuestionsPerQuiz))
+	}
 
-	quiz := models.Quiz{
-		UserID:      userID,
+	quiz := &models.Quiz{
 		Title:       req.Title,
 		Description: req.Description,
 		Type:        req.Type,
@@ -248,16 +244,110 @@ func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models
 		if err != nil {
 			return nil, err
 		}
+		vq.rating, vq.ratingReason = nil, nil
 		quiz.Questions = append(quiz.Questions, vq.toQuestion(0))
 	}
 
-	result := s.db.Create(&quiz)
-	if result.Error != nil {
-		return nil, apperrors.ErrCreateQuizFailed
+	return quiz, nil
+}
+
+func normalizeMaxOptions(maxOptions int) int {
+	if maxOptions == 0 {
+		return models.DefaultMaxOptions
+	}
+	return min(max(maxOptions, models.MinOptionsLimit), models.MaxOptionsLimit)
+}
+
+// DryRun validates a quiz exactly as Create would and returns it as a Draft without saving.
+func (s *QuizService) DryRun(req models.CreateQuizRequest) (*models.DraftQuizResponse, error) {
+	quiz, err := prepareQuiz(req)
+	if err != nil {
+		return nil, err
+	}
+	draft := s.toDraft(*quiz)
+	return &draft, nil
+}
+
+func (s *QuizService) toDraft(quiz models.Quiz) models.DraftQuizResponse {
+	full := s.convertToResponseWithAnswers(quiz)
+	return models.DraftQuizResponse{
+		Title:       full.Title,
+		Description: full.Description,
+		Type:        full.Type,
+		MaxOptions:  full.MaxOptions,
+		Questions:   full.Questions,
+	}
+}
+
+func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models.QuizResponse, error) {
+	quiz, err := prepareQuiz(req)
+	if err != nil {
+		return nil, err
+	}
+	quiz.UserID = userID
+	quiz.CollectionID = req.CollectionID
+
+	err = s.db.Transaction(func(tx *gorm.DB) error {
+		if req.CollectionID != nil {
+			if err := checkCollectionOwner(tx, *req.CollectionID, userID); err != nil {
+				return err
+			}
+		}
+		var gen *models.Generation
+		if req.GenerationID != nil {
+			if gen, err = savableGeneration(tx, *req.GenerationID, userID); err != nil {
+				return err
+			}
+			quiz.StudyNotes = &gen.StudyNotes
+		}
+		if err := tx.Create(quiz).Error; err != nil {
+			return apperrors.ErrCreateQuizFailed
+		}
+		if gen != nil {
+			if err := tx.Model(gen).Update("saved", true).Error; err != nil {
+				return apperrors.ErrCreateQuizFailed
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	response := s.convertToResponse(quiz)
+	response := s.convertToResponse(*quiz)
 	return &response, nil
+}
+
+// savableGeneration returns the caller's completed, unsaved new-quiz Generation.
+func savableGeneration(tx *gorm.DB, id, userID uint) (*models.Generation, error) {
+	var gen models.Generation
+	if err := tx.Omit("draft").Where("id = ? AND user_id = ? AND kind = ?", id, userID, models.GenerationKindNew).First(&gen).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrGenerationNotFound
+		}
+		return nil, apperrors.ErrFetchQuizFailed
+	}
+	if gen.Status != models.GenerationStatusCompleted {
+		return nil, apperrors.ErrGenerationNotCompleted
+	}
+	if gen.Saved {
+		return nil, apperrors.ErrGenerationAlreadySaved
+	}
+	return &gen, nil
+}
+
+func checkCollectionOwner(tx *gorm.DB, collectionID, userID uint) error {
+	var collection models.Collection
+	if err := tx.First(&collection, collectionID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return apperrors.ErrCollectionNotFound
+		}
+		return apperrors.ErrFetchCollectionsFailed
+	}
+	if collection.UserID != userID {
+		return apperrors.ErrNotCollectionOwner
+	}
+	return nil
 }
 
 func (s *QuizService) Update(id uint, req models.CreateQuizRequest, userID uint, isAdmin bool) (*models.QuizResponse, error) {
@@ -273,19 +363,15 @@ func (s *QuizService) Update(id uint, req models.CreateQuizRequest, userID uint,
 		req.Type = models.QuizTypePractice
 	}
 
-	maxOptions := req.MaxOptions
-	if maxOptions == 0 {
-		maxOptions = models.DefaultMaxOptions
-	}
-	if maxOptions < models.MinOptionsLimit {
-		maxOptions = models.MinOptionsLimit
-	} else if maxOptions > models.MaxOptionsLimit {
-		maxOptions = models.MaxOptionsLimit
-	}
+	maxOptions := normalizeMaxOptions(req.MaxOptions)
 
 	if len(req.Questions) == 0 {
 		return nil, apperrors.NewValidationError("NO_QUESTIONS",
 			"quiz must have at least one question")
+	}
+	if len(req.Questions) > models.MaxQuestionsPerQuiz {
+		return nil, apperrors.NewValidationError("TOO_MANY_QUESTIONS",
+			fmt.Sprintf("quiz has %d questions, maximum is %d", len(req.Questions), models.MaxQuestionsPerQuiz))
 	}
 
 	validatedQuestions := make([]*validatedQuestion, 0, len(req.Questions))
@@ -536,7 +622,8 @@ func (s *QuizService) BulkDelete(quizIDs []uint, userID uint, isAdmin bool) erro
 	})
 }
 
-func (s *QuizService) ImportFromFile(file *multipart.FileHeader, metadata ParserMetadata, userID uint) (*models.QuizSummary, error) {
+// ParseImportFile converts an uploaded file in either import format into a create request.
+func (s *QuizService) ParseImportFile(file *multipart.FileHeader) (*models.CreateQuizRequest, error) {
 	if file.Size > models.MaxImportFileSize {
 		return nil, apperrors.NewValidationError("FILE_TOO_LARGE", "file exceeds 10MB limit")
 	}
@@ -554,10 +641,8 @@ func (s *QuizService) ImportFromFile(file *multipart.FileHeader, metadata Parser
 		return nil, apperrors.ErrFileReadFailed
 	}
 
-	metadata.Filename = file.Filename
-
 	registry := NewParserRegistry()
-	req, formatType, err := registry.Parse(fileContent, metadata)
+	req, formatType, err := registry.Parse(fileContent, ParserMetadata{Filename: file.Filename})
 	if err != nil {
 		if formatType == models.FormatJSON {
 			errMsg := err.Error()
@@ -568,6 +653,14 @@ func (s *QuizService) ImportFromFile(file *multipart.FileHeader, metadata Parser
 			return nil, apperrors.NewValidationError("INVALID_JSON_FORMAT", errMsg)
 		}
 		return nil, apperrors.NewValidationError("INVALID_FILE_FORMAT", err.Error())
+	}
+	return req, nil
+}
+
+func (s *QuizService) ImportFromFile(file *multipart.FileHeader, userID uint) (*models.QuizSummary, error) {
+	req, err := s.ParseImportFile(file)
+	if err != nil {
+		return nil, err
 	}
 
 	quizResponse, err := s.Create(*req, userID)
@@ -642,6 +735,25 @@ type validatedQuestion struct {
 	extraOptionsJSON         string
 	optionVariantsJSON       string
 	correctAnswersJSON       string // JSON []int
+	rating                   *string
+	ratingReason             *string
+}
+
+// normalizeRating validates a Rating; a reason is kept only with a thumbs down.
+func normalizeRating(rating *string, reason *string) (*string, *string, error) {
+	if rating == nil || *rating == "" {
+		return nil, nil, nil
+	}
+	if *rating != models.RatingUp && *rating != models.RatingDown {
+		return nil, nil, apperrors.ErrInvalidRating
+	}
+	if *rating == models.RatingUp || reason == nil || strings.TrimSpace(*reason) == "" {
+		return rating, nil, nil
+	}
+	if len(*reason) > models.MaxRatingReasonLength {
+		return nil, nil, apperrors.ErrRatingReasonTooLong
+	}
+	return rating, reason, nil
 }
 
 func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptions int) (*validatedQuestion, error) {
@@ -668,6 +780,15 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 	if len(qReq.Options) > maxOptions {
 		return nil, apperrors.NewValidationError(apperrors.ErrTooManyOptions.Code,
 			fmt.Sprintf("Question has %d options but quiz max_options is %d", len(qReq.Options), maxOptions))
+	}
+
+	if len(qReq.AlternativeQuestions) > models.MaxAlternativeQuestions {
+		return nil, apperrors.NewValidationError("TOO_MANY_ALTERNATIVE_QUESTIONS",
+			fmt.Sprintf("Question %d has %d alternative questions, maximum is %d", index+1, len(qReq.AlternativeQuestions), models.MaxAlternativeQuestions))
+	}
+	if len(qReq.ExtraOptions) > models.MaxExtraOptions {
+		return nil, apperrors.NewValidationError("TOO_MANY_EXTRA_OPTIONS",
+			fmt.Sprintf("Question %d has %d extra options, maximum is %d", index+1, len(qReq.ExtraOptions), models.MaxExtraOptions))
 	}
 
 	optionBytes, err := json.Marshal(qReq.Options)
@@ -724,7 +845,6 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 			fmt.Sprintf("Question %d (single_choice) must have exactly one correct answer, got %d", index+1, len(qReq.CorrectAnswers)))
 	}
 
-	validCorrectAnswers := []int{}
 	seenAnswers := make(map[int]bool)
 	for _, answer := range qReq.CorrectAnswers {
 		if seenAnswers[answer] {
@@ -732,19 +852,21 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 				fmt.Sprintf("Question %d has duplicate correct answer index: %d", index+1, answer))
 		}
 		seenAnswers[answer] = true
-		if answer >= 0 && answer < len(qReq.Options) {
-			validCorrectAnswers = append(validCorrectAnswers, answer)
+		if answer < 0 || answer >= len(qReq.Options) {
+			return nil, apperrors.NewValidationError(apperrors.ErrInvalidCorrectAnswer.Code,
+				fmt.Sprintf("Question %d has invalid correct_answers indices. All indices must be between 0 and %d", index+1, len(qReq.Options)-1))
 		}
 	}
-	if len(validCorrectAnswers) == 0 {
-		return nil, apperrors.NewValidationError(apperrors.ErrInvalidCorrectAnswer.Code,
-			fmt.Sprintf("Question %d has invalid correct_answers indices. All indices must be between 0 and %d", index+1, len(qReq.Options)-1))
-	}
-	correctAnswersBytes, err := json.Marshal(validCorrectAnswers)
+	correctAnswersBytes, err := json.Marshal(qReq.CorrectAnswers)
 	if err != nil {
 		return nil, apperrors.ErrInvalidOptionsFormat
 	}
 	vq.correctAnswersJSON = string(correctAnswersBytes)
+
+	vq.rating, vq.ratingReason, err = normalizeRating(qReq.Rating, qReq.RatingReason)
+	if err != nil {
+		return nil, err
+	}
 
 	return vq, nil
 }
@@ -762,6 +884,8 @@ func (vq *validatedQuestion) toQuestion(quizID uint) models.Question {
 		CorrectAnswers:       vq.correctAnswersJSON,
 		OptionVariants:       vq.optionVariantsJSON,
 		Explanation:          vq.explanation,
+		Rating:               vq.rating,
+		RatingReason:         vq.ratingReason,
 	}
 }
 
@@ -779,6 +903,7 @@ func (s *QuizService) convertToResponse(q models.Quiz) models.QuizResponse {
 		qr.Language = question.Language
 		qr.Options = options
 		qr.Explanation = question.Explanation
+		qr.Rating = question.Rating
 		questions = append(questions, qr)
 	}
 
@@ -813,10 +938,13 @@ func (s *QuizService) convertToResponseWithAnswers(q models.Quiz) models.QuizRes
 		qr.AlternativeQuestions = s.parseStringArrayJSON(question.AlternativeQuestions)
 		qr.ExtraOptions = s.parseStringArrayJSON(question.ExtraOptions)
 		qr.OptionVariants = s.parse2DStringArrayJSON(question.OptionVariants)
+		qr.Rating = question.Rating
+		qr.RatingReason = question.RatingReason
 		questions = append(questions, qr)
 	}
 
 	resp := models.QuizResponseWithAnswers{}
+	resp.HasStudyNotes = q.StudyNotes != nil && *q.StudyNotes != ""
 	resp.ID = q.ID
 	resp.Title = q.Title
 	resp.Description = q.Description
@@ -826,4 +954,72 @@ func (s *QuizService) convertToResponseWithAnswers(q models.Quiz) models.QuizRes
 	resp.UpdatedAt = q.UpdatedAt
 	resp.Questions = questions
 	return resp
+}
+
+func (s *QuizService) ownedQuestion(quizID, questionID, userID uint) (*models.Question, error) {
+	var quiz models.Quiz
+	if err := s.db.First(&quiz, quizID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrQuizNotFound
+		}
+		return nil, apperrors.ErrFetchQuizFailed
+	}
+	if quiz.UserID != userID {
+		return nil, apperrors.ErrNotQuizOwner
+	}
+	var question models.Question
+	if err := s.db.Where("id = ? AND quiz_id = ?", questionID, quizID).First(&question).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrQuestionNotFound
+		}
+		return nil, apperrors.ErrFetchQuestionFailed
+	}
+	return &question, nil
+}
+
+// SetRating sets the owner's Rating on a question.
+func (s *QuizService) SetRating(quizID, questionID, userID uint, req models.SetRatingRequest) (*models.RatingResponse, error) {
+	rating, reason, err := normalizeRating(&req.Rating, req.Reason)
+	if err != nil {
+		return nil, err
+	}
+	if rating == nil {
+		return nil, apperrors.ErrInvalidRating
+	}
+	question, err := s.ownedQuestion(quizID, questionID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.db.Model(question).UpdateColumns(map[string]any{"rating": rating, "rating_reason": reason}).Error; err != nil {
+		return nil, apperrors.ErrUpdateRatingFailed
+	}
+	return &models.RatingResponse{Rating: *rating, RatingReason: reason}, nil
+}
+
+// ClearRating removes the owner's Rating from a question.
+func (s *QuizService) ClearRating(quizID, questionID, userID uint) error {
+	question, err := s.ownedQuestion(quizID, questionID, userID)
+	if err != nil {
+		return err
+	}
+	if err := s.db.Model(question).UpdateColumns(map[string]any{"rating": nil, "rating_reason": nil}).Error; err != nil {
+		return apperrors.ErrUpdateRatingFailed
+	}
+	return nil
+}
+
+// toSimplified renders a stored question in the simple import format the generator speaks.
+func (s *QuizService) toSimplified(q models.Question) models.SimplifiedQuestion {
+	return models.SimplifiedQuestion{
+		Question:             q.QuestionText,
+		QuestionType:         q.QuestionType,
+		AlternativeQuestions: s.parseStringArrayJSON(q.AlternativeQuestions),
+		Options:              s.parseStringArrayJSON(q.Options),
+		ExtraOptions:         s.parseStringArrayJSON(q.ExtraOptions),
+		Answer:               oneBasedAnswers(s.parseCorrectAnswersJSON(q.CorrectAnswers)),
+		OptionVariants:       s.parse2DStringArrayJSON(q.OptionVariants),
+		Explanation:          q.Explanation,
+		Code:                 q.Code,
+		Language:             q.Language,
+	}
 }

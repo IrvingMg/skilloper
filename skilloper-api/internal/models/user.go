@@ -12,6 +12,7 @@ type User struct {
 	Username            string     `json:"username" gorm:"uniqueIndex;not null;size:30"`
 	PasswordHash        string     `json:"-" gorm:"not null;size:60"` // bcrypt hash is always 60 chars
 	IsAdmin             bool       `json:"is_admin" gorm:"default:false"`
+	CanGenerate         bool       `json:"can_generate" gorm:"not null;default:false"`
 	FailedAttempts      int        `json:"-" gorm:"default:0"`
 	LockedUntil         *time.Time `json:"-"`
 	TokensInvalidatedAt *time.Time `json:"-" gorm:"index"`
@@ -43,10 +44,30 @@ type LoginRequest struct {
 }
 
 type UserResponse struct {
-	ID        uint      `json:"id"`
-	Username  string    `json:"username"`
-	IsAdmin   bool      `json:"is_admin"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          uint      `json:"id"`
+	Username    string    `json:"username"`
+	IsAdmin     bool      `json:"is_admin"`
+	CanGenerate bool      `json:"can_generate"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// MayGenerate reports whether the user can start Generations; admins always can.
+func (u *User) MayGenerate() bool {
+	return u.IsAdmin || u.CanGenerate
+}
+
+func NewUserResponse(u User) UserResponse {
+	return UserResponse{
+		ID:          u.ID,
+		Username:    u.Username,
+		IsAdmin:     u.IsAdmin,
+		CanGenerate: u.MayGenerate(),
+		CreatedAt:   u.CreatedAt,
+	}
+}
+
+type UpdateUserRequest struct {
+	CanGenerate *bool `json:"can_generate"`
 }
 
 type LoginResponse struct {

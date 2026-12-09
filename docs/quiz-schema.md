@@ -2,6 +2,8 @@
 
 This document defines the supported formats for importing quizzes into Skilloper.
 
+Importing doesn't save directly: the app sends the file to `POST /quizzes?dry_run=true`, which converts and validates it and returns a Draft that opens in the quiz wizard. The quiz is created only when you save the wizard. Questions written by quiz generation go through the same converter and validation. See [api-endpoints.md](api-endpoints.md#dry-run-preview-an-import-or-draft).
+
 ## Supported Formats
 
 | Format | Extension | Indexing | Best For |
@@ -140,7 +142,7 @@ The internal API format with 0-based indexing. Used by the UI wizard and API con
   - **Frontend**: Shuffles option display order while mapping selections back to original indices
   - **Result**: Each quiz attempt feels different while maintaining correct server-side validation
 - **Question Order**: Questions maintain their original order
-- **Validation**: API returns detailed errors if limits are exceeded or required fields are missing
+- **Validation**: API returns detailed errors if limits are exceeded or required fields are missing. All limits above are enforced, and an answer index outside the question's options is an error (it is not silently dropped). During generation, invalid questions are dropped and counted instead of failing the whole Draft
 - **Duplicate Protection**: Server ignores duplicate question submissions in attempt completion
 
 ## Security Note

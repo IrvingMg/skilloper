@@ -147,6 +147,24 @@ var (
 		Message: "invalid correct answer",
 	}
 
+	ErrInvalidRating = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INVALID_RATING",
+		Message: "rating must be 'up' or 'down'",
+	}
+
+	ErrRatingReasonTooLong = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "RATING_REASON_TOO_LONG",
+		Message: "rating reason is too long",
+	}
+
+	ErrUpdateRatingFailed = &AppError{
+		Type:    ErrTypeDatabase,
+		Code:    "UPDATE_RATING_FAILED",
+		Message: "failed to update rating",
+	}
+
 	// Database operation errors
 	ErrFetchQuizzesFailed = &AppError{
 		Type:    ErrTypeDatabase,
@@ -335,6 +353,85 @@ var (
 		Type:    ErrTypeValidation,
 		Code:    "SAME_PASSWORD",
 		Message: "new password must be different from current password",
+	}
+
+	ErrAdminRequired = &AppError{
+		Type:    ErrTypeAuthorization,
+		Code:    "ADMIN_REQUIRED",
+		Message: "admin access required",
+	}
+
+	ErrUserNotFound = &AppError{
+		Type:    ErrTypeNotFound,
+		Code:    "USER_NOT_FOUND",
+		Message: "user not found",
+	}
+
+	ErrInvalidUserID = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INVALID_USER_ID",
+		Message: "invalid user ID",
+	}
+
+	// Generation errors
+	ErrGenerationDisabled = &AppError{
+		Type:    ErrTypeInternal,
+		Code:    "GENERATION_DISABLED",
+		Message: "quiz generation is currently turned off",
+	}
+
+	ErrGenerationNotAllowed = &AppError{
+		Type:    ErrTypeAuthorization,
+		Code:    "GENERATION_NOT_ALLOWED",
+		Message: "you don't have access to quiz generation",
+	}
+
+	ErrGenerationAlreadyPending = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "GENERATION_ALREADY_PENDING",
+		Message: "you already have a generation in progress; wait for it to finish",
+	}
+
+	ErrGenerationNotFound = &AppError{
+		Type:    ErrTypeNotFound,
+		Code:    "GENERATION_NOT_FOUND",
+		Message: "generation not found",
+	}
+
+	ErrInvalidGenerationID = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INVALID_GENERATION_ID",
+		Message: "invalid generation ID",
+	}
+
+	ErrStudyNotesRequired = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "STUDY_NOTES_REQUIRED",
+		Message: "study notes are required",
+	}
+
+	ErrQuizHasNoStudyNotes = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "QUIZ_HAS_NO_STUDY_NOTES",
+		Message: "this quiz has no study notes to generate from",
+	}
+
+	ErrGenerationNotCompleted = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "GENERATION_NOT_COMPLETED",
+		Message: "generation has not completed",
+	}
+
+	ErrGenerationAlreadySaved = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "GENERATION_ALREADY_SAVED",
+		Message: "generation was already saved as a quiz",
+	}
+
+	ErrGenerationFailed = &AppError{
+		Type:    ErrTypeDatabase,
+		Code:    "GENERATION_STORE_FAILED",
+		Message: "failed to store generation",
 	}
 
 	// Auth middleware errors

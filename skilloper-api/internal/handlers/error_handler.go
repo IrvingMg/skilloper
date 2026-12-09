@@ -39,6 +39,15 @@ func (h *ErrorHandler) handleAppError(c *gin.Context, appErr *apperrors.AppError
 		h.log.Warn("Username taken", zap.String("operation", operation), zap.Error(appErr))
 		c.JSON(http.StatusConflict, gin.H{"error": appErr.Message, "code": appErr.Code})
 		return
+	case "GENERATION_ALREADY_PENDING":
+		c.JSON(http.StatusConflict, gin.H{"error": appErr.Message, "code": appErr.Code})
+		return
+	case "GENERATION_QUOTA_EXCEEDED":
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": appErr.Message, "code": appErr.Code})
+		return
+	case "GENERATION_DISABLED":
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": appErr.Message, "code": appErr.Code})
+		return
 	case "ACCOUNT_LOCKED":
 		h.log.Warn("Account locked", zap.String("operation", operation), zap.Error(appErr))
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": appErr.Message, "code": appErr.Code})

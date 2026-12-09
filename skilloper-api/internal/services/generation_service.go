@@ -1,0 +1,484 @@
+package services
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"go.uber.org/zap"
+	"gorm.io/gorm"
+
+	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
+	apperrors "github.com/irvingmg/skilloper/skilloper-api/internal/errors"
+	"github.com/irvingmg/skilloper/skilloper-api/internal/generator"
+	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
+)
+
+const (
+	generationTimeout   = 5 * time.Minute
+	generationRetention = 7 * 24 * time.Hour
+	quotaWindow         = 24 * time.Hour
+	maxFocusLength      = 500
+	maxReasonLength     = 500
+
+	errGenerationInterrupted = "Generation was interrupted by a server restart, please try again"
+	errGenerationProvider    = "The question generator failed, please try again"
+	errGenerationNoValid     = "No valid questions were generated, please try again"
+)
+
+const statusColumn = "status"
+
+func failedUpdate(message string) map[string]any {
+	return map[string]any{statusColumn: models.GenerationStatusFailed, "error": message}
+}
+
+var (
+	markdownImagePattern    = regexp.MustCompile(`!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])`)
+	htmlImagePattern        = regexp.MustCompile(`(?i)<img\b[^>]*>`)
+	base64DataURIPattern    = regexp.MustCompile(`data:[\w.+-]+/[\w.+-]+;base64,[A-Za-z0-9+/=\s]*`)
+	excessBlankLinesPattern = regexp.MustCompile(`\n{3,}`)
+)
+
+// stripImages removes Markdown/HTML images and base64 data URIs; only text is sent to the LLM.
+func stripImages(notes string) (string, bool) {
+	stripped := markdownImagePattern.ReplaceAllString(notes, "")
+	stripped = htmlImagePattern.ReplaceAllString(stripped, "")
+	stripped = base64DataURIPattern.ReplaceAllString(stripped, "")
+	if stripped == notes {
+		return notes, false
+	}
+	return excessBlankLinesPattern.ReplaceAllString(stripped, "\n\n"), true
+}
+
+// GenerationService runs Generations as in-process background jobs (ADR 0002).
+type GenerationService struct {
+	db          *gorm.DB
+	log         *zap.Logger
+	cfg         config.GenerationConfig
+	generator   generator.QuizGenerator
+	quizService *QuizService
+	jobs        sync.WaitGroup
+}
+
+func NewGenerationService(db *gorm.DB, log *zap.Logger, cfg config.GenerationConfig, gen generator.QuizGenerator, quizService *QuizService) *GenerationService {
+	return &GenerationService{db: db, log: log, cfg: cfg, generator: gen, quizService: quizService}
+}
+
+// Wait blocks until running jobs finish.
+func (s *GenerationService) Wait() {
+	s.jobs.Wait()
+}
+
+// RecoverAndCleanup fails Generations interrupted by a restart and deletes expired ones.
+func (s *GenerationService) RecoverAndCleanup() {
+	result := s.db.Model(&models.Generation{}).
+		Where("status = ?", models.GenerationStatusPending).
+		Updates(failedUpdate(errGenerationInterrupted))
+	if result.Error != nil {
+		s.log.Error("Failed to mark interrupted generations", zap.Error(result.Error))
+	} else if result.RowsAffected > 0 {
+		s.log.Warn("Marked interrupted generations as failed", zap.Int64("count", result.RowsAffected))
+	}
+	s.deleteExpired()
+}
+
+func (s *GenerationService) deleteExpired() {
+	cutoff := time.Now().Add(-generationRetention)
+	if err := s.db.Where("created_at < ?", cutoff).Delete(&models.Generation{}).Error; err != nil {
+		s.log.Error("Failed to delete expired generations", zap.Error(err))
+	}
+}
+
+type generationJob struct {
+	input generator.Input
+	draft models.DraftQuizResponse
+}
+
+func (s *GenerationService) Create(userID uint, req models.CreateGenerationRequest) (*models.GenerationResponse, error) {
+	if !s.cfg.Enabled || s.generator == nil {
+		return nil, apperrors.ErrGenerationDisabled
+	}
+
+	var user models.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return nil, apperrors.ErrUnauthorized
+	}
+	if !user.MayGenerate() {
+		return nil, apperrors.ErrGenerationNotAllowed
+	}
+
+	if len(req.Focus) > maxFocusLength {
+		return nil, apperrors.NewValidationError("FOCUS_TOO_LONG", fmt.Sprintf("focus exceeds %d characters", maxFocusLength))
+	}
+	if len(req.Reason) > maxReasonLength {
+		return nil, apperrors.NewValidationError("REASON_TOO_LONG", fmt.Sprintf("reason exceeds %d characters", maxReasonLength))
+	}
+
+	s.deleteExpired()
+
+	gen := models.Generation{
+		UserID: userID,
+		Focus:  strings.TrimSpace(req.Focus),
+		Reason: strings.TrimSpace(req.Reason),
+		Status: models.GenerationStatusPending,
+	}
+
+	var job *generationJob
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		var err error
+		if req.QuizID == nil {
+			job, err = s.prepareNew(&gen, req)
+		} else {
+			job, err = s.prepareFromQuiz(tx, &gen, req, userID)
+		}
+		if err != nil {
+			return err
+		}
+
+		var pending int64
+		if err := tx.Model(&models.Generation{}).
+			Where("user_id = ? AND status = ?", userID, models.GenerationStatusPending).
+			Count(&pending).Error; err != nil {
+			return apperrors.ErrGenerationFailed
+		}
+		if pending > 0 {
+			return apperrors.ErrGenerationAlreadyPending
+		}
+
+		if !user.IsAdmin {
+			if err := s.checkQuota(tx, userID, gen.QuestionCount); err != nil {
+				return err
+			}
+		}
+
+		if err := tx.Create(&gen).Error; err != nil {
+			return apperrors.ErrGenerationFailed
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s.jobs.Add(1)
+	go s.run(gen, *job)
+
+	response := s.toResponse(gen)
+	return &response, nil
+}
+
+func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested int) error {
+	var used int64
+	if err := tx.Model(&models.Generation{}).
+		Where("user_id = ? AND status <> ? AND created_at > ?", userID, models.GenerationStatusFailed, time.Now().Add(-quotaWindow)).
+		Select("COALESCE(SUM(question_count), 0)").
+		Scan(&used).Error; err != nil {
+		return apperrors.ErrGenerationFailed
+	}
+	remaining := max(s.cfg.DailyQuestionQuota-int(used), 0)
+	if requested > remaining {
+		return &apperrors.AppError{
+			Type: apperrors.ErrTypeValidation,
+			Code: "GENERATION_QUOTA_EXCEEDED",
+			Message: fmt.Sprintf("daily generation quota reached: %d of %d questions left in the last 24 hours",
+				remaining, s.cfg.DailyQuestionQuota),
+		}
+	}
+	return nil
+}
+
+func (s *GenerationService) validateCount(count int) error {
+	if count < 1 || count > s.cfg.MaxQuestions {
+		return apperrors.NewValidationError("INVALID_QUESTION_COUNT",
+			fmt.Sprintf("question_count must be between 1 and %d", s.cfg.MaxQuestions))
+	}
+	return nil
+}
+
+func (s *GenerationService) prepareNew(gen *models.Generation, req models.CreateGenerationRequest) (*generationJob, error) {
+	if req.StudyNotes == nil || strings.TrimSpace(*req.StudyNotes) == "" {
+		return nil, apperrors.ErrStudyNotesRequired
+	}
+	if err := s.validateCount(req.QuestionCount); err != nil {
+		return nil, err
+	}
+	notes, stripped := stripImages(*req.StudyNotes)
+	if strings.TrimSpace(notes) == "" {
+		return nil, apperrors.ErrStudyNotesRequired
+	}
+	if len(notes) > s.cfg.MaxNotesBytes {
+		return nil, apperrors.NewValidationError("STUDY_NOTES_TOO_LARGE",
+			fmt.Sprintf("study notes are %d KB, the limit is %d KB", (len(notes)+1023)/1024, s.cfg.MaxNotesBytes/1024))
+	}
+
+	gen.Kind = models.GenerationKindNew
+	gen.StudyNotes = notes
+	gen.ImagesStripped = stripped
+	gen.QuestionCount = req.QuestionCount
+	gen.MaxOptions = normalizeMaxOptions(req.MaxOptions)
+
+	return &generationJob{
+		input: generator.Input{
+			Settings:   generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount},
+			StudyNotes: notes,
+			Focus:      gen.Focus,
+		},
+		draft: models.DraftQuizResponse{Type: models.QuizTypePractice, MaxOptions: gen.MaxOptions},
+	}, nil
+}
+
+func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation, req models.CreateGenerationRequest, userID uint) (*generationJob, error) {
+	var quiz models.Quiz
+	if err := tx.Preload("Questions").First(&quiz, *req.QuizID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrQuizNotFound
+		}
+		return nil, apperrors.ErrFetchQuizFailed
+	}
+	if quiz.UserID != userID {
+		return nil, apperrors.ErrNotQuizOwner
+	}
+	if quiz.StudyNotes == nil || *quiz.StudyNotes == "" {
+		return nil, apperrors.ErrQuizHasNoStudyNotes
+	}
+
+	gen.QuizID = &quiz.ID
+	gen.MaxOptions = quiz.MaxOptions
+
+	input := generator.Input{
+		StudyNotes: *quiz.StudyNotes,
+		Focus:      gen.Focus,
+		Reason:     gen.Reason,
+	}
+	for _, q := range quiz.Questions {
+		simple := s.quizService.toSimplified(q)
+		input.ExistingQuestions = append(input.ExistingQuestions, simple)
+		if q.Rating != nil && *q.Rating == models.RatingUp {
+			input.LikedQuestions = append(input.LikedQuestions, simple)
+		}
+	}
+
+	if req.Question != nil {
+		current, err := questionRequestToSimplified(*req.Question)
+		if err != nil {
+			return nil, err
+		}
+		gen.Kind = models.GenerationKindRegenerate
+		gen.QuestionCount = 1
+		input.CurrentQuestion = &current
+	} else {
+		if err := s.validateCount(req.QuestionCount); err != nil {
+			return nil, err
+		}
+		gen.Kind = models.GenerationKindMore
+		gen.QuestionCount = req.QuestionCount
+	}
+	input.Settings = generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount}
+
+	return &generationJob{
+		input: input,
+		draft: models.DraftQuizResponse{
+			Title:       quiz.Title,
+			Description: quiz.Description,
+			Type:        quiz.Type,
+			MaxOptions:  quiz.MaxOptions,
+		},
+	}, nil
+}
+
+func questionRequestToSimplified(q models.QuestionRequest) (models.SimplifiedQuestion, error) {
+	if strings.TrimSpace(q.Question) == "" || len(q.Options) < models.MinOptionsLimit {
+		return models.SimplifiedQuestion{}, apperrors.NewValidationError("INVALID_QUESTION",
+			"the question to regenerate needs text and at least two options")
+	}
+	return models.SimplifiedQuestion{
+		Question:             q.Question,
+		QuestionType:         q.QuestionType,
+		AlternativeQuestions: q.AlternativeQuestions,
+		Options:              q.Options,
+		ExtraOptions:         q.ExtraOptions,
+		Answer:               oneBasedAnswers(q.CorrectAnswers),
+		OptionVariants:       q.OptionVariants,
+		Explanation:          q.Explanation,
+		Code:                 q.Code,
+		Language:             q.Language,
+	}, nil
+}
+
+func oneBasedAnswers(answers []int) []string {
+	out := make([]string, 0, len(answers))
+	for _, a := range answers {
+		out = append(out, fmt.Sprint(a+1))
+	}
+	return out
+}
+
+func (s *GenerationService) run(gen models.Generation, job generationJob) {
+	defer s.jobs.Done()
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error("Generation panicked", zap.Uint("generation_id", gen.ID), zap.Any("panic", r))
+			s.finish(gen.ID, failedUpdate(errGenerationProvider))
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), generationTimeout)
+	defer cancel()
+
+	generated, err := s.generator.Generate(ctx, job.input)
+	if err != nil {
+		s.log.Error("Generation failed", zap.Uint("generation_id", gen.ID), zap.Error(err))
+		s.finish(gen.ID, failedUpdate(errGenerationProvider))
+		return
+	}
+
+	questions, dropped := s.convertGenerated(generated, gen.MaxOptions)
+	if len(questions) > gen.QuestionCount {
+		questions = questions[:gen.QuestionCount]
+	}
+	if len(questions) == 0 {
+		update := failedUpdate(errGenerationNoValid)
+		update["dropped_count"] = dropped
+		s.finish(gen.ID, update)
+		return
+	}
+
+	draft := job.draft
+	draft.Questions = s.quizService.toDraft(models.Quiz{MaxOptions: gen.MaxOptions, Questions: questions}).Questions
+	draftJSON, err := json.Marshal(draft)
+	if err != nil {
+		s.finish(gen.ID, failedUpdate(errGenerationProvider))
+		return
+	}
+
+	s.finish(gen.ID, map[string]any{
+		statusColumn:    models.GenerationStatusCompleted,
+		"draft":         string(draftJSON),
+		"dropped_count": dropped,
+	})
+}
+
+// convertGenerated passes LLM output through the import converter and validation, dropping invalid questions.
+func (s *GenerationService) convertGenerated(generated []models.SimplifiedQuestion, maxOptions int) ([]models.Question, int) {
+	parser := NewJSONParser()
+	questions := make([]models.Question, 0, len(generated))
+	dropped := 0
+	for i := range generated {
+		req, err := parser.convertQuestion(&generated[i])
+		if err != nil {
+			dropped++
+			continue
+		}
+		vq, err := validateAndPrepareQuestion(*req, i, maxOptions)
+		if err != nil {
+			dropped++
+			continue
+		}
+		vq.rating, vq.ratingReason = nil, nil
+		questions = append(questions, vq.toQuestion(0))
+	}
+	return questions, dropped
+}
+
+// finish writes the outcome only while the Generation is still pending, so a
+// Generation already marked interrupted is never overwritten.
+func (s *GenerationService) finish(id uint, updates map[string]any) {
+	if err := s.db.Model(&models.Generation{}).
+		Where("id = ? AND status = ?", id, models.GenerationStatusPending).
+		Updates(updates).Error; err != nil {
+		s.log.Error("Failed to store generation result", zap.Uint("generation_id", id), zap.Error(err))
+	}
+}
+
+func (s *GenerationService) owned(userID, id uint) (*models.Generation, error) {
+	var gen models.Generation
+	if err := s.db.Where("id = ? AND user_id = ?", id, userID).First(&gen).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrGenerationNotFound
+		}
+		return nil, apperrors.ErrGenerationFailed
+	}
+	return &gen, nil
+}
+
+func (s *GenerationService) Get(userID, id uint) (*models.GenerationResponse, error) {
+	gen, err := s.owned(userID, id)
+	if err != nil {
+		return nil, err
+	}
+	response := s.toResponse(*gen)
+	return &response, nil
+}
+
+type GenerationFilter struct {
+	Kind   string `form:"kind"`
+	Status string `form:"status"`
+	Saved  *bool  `form:"saved"`
+}
+
+// List returns the caller's Generations, most recent first, without their Drafts.
+func (s *GenerationService) List(userID uint, filter GenerationFilter) ([]models.GenerationResponse, error) {
+	query := s.db.Omit("study_notes", "draft").Where("user_id = ?", userID)
+	if filter.Kind != "" {
+		query = query.Where("kind = ?", filter.Kind)
+	}
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
+	}
+	if filter.Saved != nil {
+		query = query.Where("saved = ?", *filter.Saved)
+	}
+	var gens []models.Generation
+	if err := query.Order("created_at DESC, id DESC").Find(&gens).Error; err != nil {
+		return nil, apperrors.ErrGenerationFailed
+	}
+	result := make([]models.GenerationResponse, 0, len(gens))
+	for _, g := range gens {
+		result = append(result, s.toResponse(g))
+	}
+	return result, nil
+}
+
+// Delete discards a finished Generation.
+func (s *GenerationService) Delete(userID, id uint) error {
+	gen, err := s.owned(userID, id)
+	if err != nil {
+		return err
+	}
+	if gen.Status == models.GenerationStatusPending {
+		return apperrors.NewValidationError("GENERATION_PENDING", "a generation can't be discarded while it is running")
+	}
+	if err := s.db.Delete(gen).Error; err != nil {
+		return apperrors.ErrGenerationFailed
+	}
+	return nil
+}
+
+func (s *GenerationService) toResponse(g models.Generation) models.GenerationResponse {
+	response := models.GenerationResponse{
+		ID:             g.ID,
+		Kind:           g.Kind,
+		QuizID:         g.QuizID,
+		Status:         g.Status,
+		Error:          g.Error,
+		QuestionCount:  g.QuestionCount,
+		DroppedCount:   g.DroppedCount,
+		ImagesStripped: g.ImagesStripped,
+		Saved:          g.Saved,
+		CreatedAt:      g.CreatedAt,
+	}
+	if g.Draft != "" {
+		var draft models.DraftQuizResponse
+		if err := json.Unmarshal([]byte(g.Draft), &draft); err != nil {
+			s.log.Warn("Failed to parse stored draft", zap.Uint("generation_id", g.ID), zap.Error(err))
+		} else {
+			response.Draft = &draft
+		}
+	}
+	return response
+}

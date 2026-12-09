@@ -32,7 +32,9 @@ All other endpoints require a valid JWT token:
 - `DELETE /sessions` - Logout
 - All quiz endpoints (`/quizzes/*`)
 - All attempt endpoints (`/attempts/*`)
+- All generation endpoints (`/generations/*`)
 - Answer validation (`POST /answers`)
+- Admin only: `GET /users`, `PATCH /users/{id}`
 
 ## Endpoints
 
@@ -55,16 +57,28 @@ All other endpoints require a valid JWT token:
 | `POST` | `/sessions/refresh` | Refresh access token |
 | `DELETE` | `/sessions` | Destroy session (logout, protected) |
 
+### Users (Admin)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/users` | List all users with `is_admin` and `can_generate` |
+| `PATCH` | `/users/{id}` | Turn generation access on or off: `{"can_generate": true}` |
+
+Non-admins get `403` with code `ADMIN_REQUIRED`.
+
 ### Quizzes
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/quizzes/summaries` | Get paginated quiz summaries |
 | `POST` | `/quizzes` | Create quiz (JSON body) or import from file (multipart/form-data) |
+| `POST` | `/quizzes?dry_run=true` | Validate a JSON body or import file and return the Draft without saving |
 | `GET` | `/quizzes/{id}` | Get specific quiz with alternative text selection |
 | `PUT` | `/quizzes/{id}` | Update quiz |
 | `DELETE` | `/quizzes/{id}` | Delete quiz |
 | `POST` | `/quizzes/bulk-delete` | Bulk delete multiple quizzes |
+| `PUT` | `/quizzes/{id}/questions/{qid}/rating` | Set a question's Rating (owner only) |
+| `DELETE` | `/quizzes/{id}/questions/{qid}/rating` | Clear a question's Rating (owner only) |
 
 **Ownership:** Quizzes are private to the user who created them. Users can only list, view, update, and delete their own quizzes. Admins can access all quizzes. Attempting to access another user's quiz returns `403 Forbidden` with code `NOT_QUIZ_OWNER`.
 
@@ -93,6 +107,17 @@ All other endpoints require a valid JWT token:
 | `PATCH` | `/attempts/{id}` | Update attempt status (complete or abandon) |
 | `GET` | `/attempts` | Get paginated attempt history for current user |
 | `GET` | `/attempts/{id}` | Get specific attempt with answers |
+
+### Generations (Protected)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/generations` | Start a Generation (returns `202`, runs in the background) |
+| `GET` | `/generations` | List your Generations, most recent first (filters: `kind`, `status`, `saved`) |
+| `GET` | `/generations/{id}` | Get a Generation's status and, once completed, its Draft |
+| `DELETE` | `/generations/{id}` | Discard a finished Generation |
+
+Generations are private to their owner; other users get `404`.
 
 ### Answers (Practice Mode)
 
@@ -249,6 +274,29 @@ curl http://localhost:8080/api/v1/users/me \
   -H "Authorization: Bearer <token>"
 ```
 
+The response includes `can_generate`, which is always `true` for admins.
+
+### List Users (Admin)
+```bash
+curl http://localhost:8080/api/v1/users \
+  -H "Authorization: Bearer <admin-token>"
+```
+
+**Response:**
+```json
+[
+  {"id": 2, "username": "alice_user", "is_admin": false, "can_generate": false, "created_at": "..."}
+]
+```
+
+### Grant Generation Access (Admin)
+```bash
+curl -X PATCH http://localhost:8080/api/v1/users/2 \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <admin-token>" \
+  -d '{"can_generate": true}'
+```
+
 ### Logout
 ```bash
 curl -X DELETE http://localhost:8080/api/v1/sessions \
@@ -362,11 +410,59 @@ curl -X POST http://localhost:8080/api/v1/quizzes \
 
 See [quiz-schema.md](quiz-schema.md) for all supported formats and limits.
 
+The `title`, `description`, `type` and `max_options` query parameters are no longer accepted; those values come from the file.
+
+### Create Quiz
+
+```bash
+curl -X POST http://localhost:8080/api/v1/quizzes \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
+  -d '{
+    "title": "Networking",
+    "type": "practice",
+    "max_options": 4,
+    "collection_id": 3,
+    "generation_id": 12,
+    "questions": [{"question": "Transport protocol?", "options": ["HTTP", "TCP"], "correct_answers": [1]}]
+  }'
+```
+
+- `collection_id` (optional): put the new quiz in one of your collections.
+- `generation_id` (optional): the completed `new` Generation the Draft came from. Its Study Notes are copied onto the quiz (enabling "generate more" and "regenerate"), and the Generation is marked `saved`. Errors: `GENERATION_NOT_FOUND`, `GENERATION_NOT_COMPLETED`, `GENERATION_ALREADY_SAVED`.
+
+Ratings sent on create are ignored.
+
+### Dry Run (Preview an Import or Draft)
+
+`POST /quizzes?dry_run=true` accepts the same inputs as `POST /quizzes` (a multipart file in either import format, or a JSON body), runs the same conversion and validation, and returns `200` with the quiz shaped like `GET /quizzes/{id}?view=edit`, without any `id`. Nothing is saved.
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/quizzes?dry_run=true" \
+  -H "Authorization: Bearer <token>" \
+  -F "file=@quiz.json"
+```
+
+**Response:**
+```json
+{
+  "title": "Networking",
+  "description": "",
+  "type": "practice",
+  "max_options": 4,
+  "questions": [
+    {"question_type": "single_choice", "question": "Transport protocol?", "options": ["HTTP", "TCP"], "correct_answers": [1], "rating": null, "rating_reason": null}
+  ]
+}
+```
+
 ### Get Specific Quiz
 ```bash
 curl http://localhost:8080/api/v1/quizzes/1 \
   -H "Authorization: Bearer <token>"
 ```
+
+Each question includes its `rating` (`"up"`, `"down"` or `null`). The edit view (`?view=edit`) also returns `rating_reason` per question and `has_study_notes` for the quiz.
 
 ### Update Quiz
 ```bash
@@ -375,6 +471,84 @@ curl -X PUT http://localhost:8080/api/v1/quizzes/1 \
   -H "Authorization: Bearer <token>" \
   -d @updated-quiz.json
 ```
+
+Saving replaces all questions (question IDs change). To keep Ratings, send `rating` and `rating_reason` with each question; omit them to clear a Rating.
+
+### Rate a Question
+
+Owner only. Works during an attempt, since question IDs are stable until the quiz is saved.
+
+```bash
+curl -X PUT http://localhost:8080/api/v1/quizzes/1/questions/7/rating \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
+  -d '{"rating": "down", "reason": "wrong answer"}'
+
+curl -X DELETE http://localhost:8080/api/v1/quizzes/1/questions/7/rating \
+  -H "Authorization: Bearer <token>"
+```
+
+`rating` is `up` or `down`. `reason` (max 500 characters) is kept only with `down`. Errors: `INVALID_RATING`, `NOT_QUIZ_OWNER`, `QUESTION_NOT_FOUND`.
+
+Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answer's current question `rating` (`null` if the question was since replaced).
+
+### Generate a Quiz from Study Notes
+
+Requires `GENERATION_ENABLED=true` and generation access (admins, or users an admin enabled with `PATCH /users/{id}`). Study Notes are sent to OpenAI.
+
+```bash
+# New quiz
+curl -X POST http://localhost:8080/api/v1/generations \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <token>" \
+  -d '{"study_notes": "# TCP\n...", "question_count": 10, "focus": "only chapter 3", "max_options": 4}'
+
+# More questions for a quiz that has Study Notes
+  -d '{"quiz_id": 5, "question_count": 5, "focus": "handshakes"}'
+
+# Replace one question (send its current content, internal format)
+  -d '{"quiz_id": 5, "question": {"question": "...", "options": ["a", "b"], "correct_answers": [0]}, "reason": "unclear"}'
+```
+
+**Response (`202`):** `{"id": 12, "kind": "new", "status": "pending", ...}`
+
+Poll `GET /generations/12`:
+```json
+{
+  "id": 12,
+  "kind": "new",
+  "status": "completed",
+  "draft": {"title": "", "type": "practice", "max_options": 4, "questions": [...]},
+  "question_count": 10,
+  "dropped_count": 1,
+  "images_stripped": false,
+  "saved": false,
+  "created_at": "..."
+}
+```
+
+- `status`: `pending`, `completed` or `failed` (with `error`).
+- `draft`: same shape as the dry-run response. Nothing is saved until you create or update the quiz.
+- `dropped_count`: generated questions that failed validation and were removed. If none are valid, the Generation fails.
+- `images_stripped`: Markdown/HTML images and base64 data URIs were removed from the Study Notes; only text is used.
+
+Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=completed&saved=false` (the list omits drafts; fetch one by ID) and discard one with `DELETE /generations/{id}` (refused with `GENERATION_PENDING` while running).
+
+**Rules checked on create:**
+
+| Code | Status | When |
+|------|--------|------|
+| `GENERATION_DISABLED` | 503 | Generation is turned off on the server |
+| `GENERATION_NOT_ALLOWED` | 403 | User has no generation access |
+| `GENERATION_ALREADY_PENDING` | 409 | User already has a Generation running |
+| `STUDY_NOTES_REQUIRED` | 400 | Empty Study Notes |
+| `STUDY_NOTES_TOO_LARGE` | 400 | Study Notes over `GENERATION_MAX_NOTES_BYTES` (after removing images) |
+| `INVALID_QUESTION_COUNT` | 400 | `question_count` not between 1 and `GENERATION_MAX_QUESTIONS` |
+| `GENERATION_QUOTA_EXCEEDED` | 429 | Requested questions exceed what's left of the daily quota (sum over non-failed Generations in the last 24 hours; admins unlimited) |
+| `NOT_QUIZ_OWNER` | 403 | `quiz_id` belongs to someone else |
+| `QUIZ_HAS_NO_STUDY_NOTES` | 400 | The quiz was built by hand or imported |
+
+Generations interrupted by a server restart are marked failed at startup. Generations older than 7 days are deleted.
 
 ### Delete Quiz
 ```bash
@@ -749,19 +923,27 @@ The API returns structured error responses:
 | `WEAK_PASSWORD` | Password doesn't meet complexity requirements |
 | `ACCOUNT_LOCKED` | Account temporarily locked due to too many failed login attempts |
 | `RATE_LIMIT_EXCEEDED` | Too many requests, try again later |
+| `ADMIN_REQUIRED` | Endpoint is admin only (403) |
+| `USER_NOT_FOUND` | User with given ID doesn't exist |
+| `INVALID_RATING` | Rating is not `up` or `down` |
+| `GENERATION_NOT_FOUND` | Generation doesn't exist or isn't yours |
+| `TOO_MANY_ALTERNATIVE_QUESTIONS` / `TOO_MANY_EXTRA_OPTIONS` / `TOO_MANY_QUESTIONS` | A limit from [quiz-schema.md](quiz-schema.md#limits) was exceeded |
+| `GENERATION_*`, `STUDY_NOTES_*`, `QUIZ_HAS_NO_STUDY_NOTES` | See [Generate a Quiz from Study Notes](#generate-a-quiz-from-study-notes) |
 
 ### HTTP Status Codes
 
 - `200` - Success
 - `201` - Created (user registration, session creation)
+- `202` - Accepted (Generation started)
 - `400` - Bad Request (validation errors)
 - `401` - Unauthorized (missing/invalid token, invalid credentials)
 - `403` - Forbidden (not quiz owner)
 - `404` - Not Found
-- `409` - Conflict (username taken)
+- `409` - Conflict (username taken, Generation already pending)
 - `422` - Unprocessable Entity (file validation)
 - `429` - Too Many Requests (rate limit exceeded or account locked)
 - `500` - Internal Server Error
+- `503` - Service Unavailable (generation disabled)
 
 ## Rate Limiting
 

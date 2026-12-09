@@ -1,0 +1,156 @@
+package generator
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
+)
+
+type capturedRequest struct {
+	Auth string
+	Path string
+	Body map[string]any
+}
+
+func fakeOpenAI(t *testing.T, status int, reply string) (*httptest.Server, *capturedRequest) {
+	t.Helper()
+	captured := &capturedRequest{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captured.Auth = r.Header.Get("Authorization")
+		captured.Path = r.URL.Path
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &captured.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(reply))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, captured
+}
+
+func chatReply(content string) string {
+	b, _ := json.Marshal(map[string]any{
+		"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": content}}},
+	})
+	return string(b)
+}
+
+const generatedJSON = `{"questions": [{
+	"question": "Which layer does TCP operate at?",
+	"alternative_questions": ["TCP works at which OSI layer?"],
+	"question_type": "single_choice",
+	"options": ["Network", "Transport"],
+	"extra_options": ["Session"],
+	"option_variants": [[], ["Layer 4"]],
+	"answer": ["2"],
+	"explanation": "TCP is a transport protocol.",
+	"code": "",
+	"language": ""
+}]}`
+
+func sampleInput() Input {
+	liked := models.SimplifiedQuestion{Question: "Liked question about UDP?", Options: []string{"a", "b"}, Answer: []string{"1"}}
+	existing := models.SimplifiedQuestion{Question: "Existing question about IP?", Options: []string{"a", "b"}, Answer: []string{"2"}}
+	current := models.SimplifiedQuestion{Question: "Current weak question?", Options: []string{"a", "b"}, Answer: []string{"1"}}
+	return Input{
+		Settings:          Settings{MaxOptions: 5, QuestionCount: 7},
+		StudyNotes:        "TCP is a transport layer protocol.",
+		Focus:             "only chapter 3",
+		ExistingQuestions: []models.SimplifiedQuestion{existing, liked},
+		LikedQuestions:    []models.SimplifiedQuestion{liked},
+		CurrentQuestion:   &current,
+		Reason:            "answer is ambiguous",
+	}
+}
+
+func allMessages(body map[string]any) string {
+	var sb strings.Builder
+	for _, m := range body["messages"].([]any) {
+		sb.WriteString(m.(map[string]any)["content"].(string))
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
+func TestOpenAIRequestCarriesModelSchemaAndContext(t *testing.T) {
+	srv, captured := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
+	g := NewOpenAI("sk-test", "gpt-test", WithBaseURL(srv.URL))
+
+	if _, err := g.Generate(context.Background(), sampleInput()); err != nil {
+		t.Fatal(err)
+	}
+
+	if captured.Auth != "Bearer sk-test" || captured.Path != "/chat/completions" {
+		t.Errorf("unexpected auth/path: %q %q", captured.Auth, captured.Path)
+	}
+	if captured.Body["model"] != "gpt-test" {
+		t.Errorf("model not sent: %v", captured.Body["model"])
+	}
+	format := captured.Body["response_format"].(map[string]any)
+	schema := format["json_schema"].(map[string]any)
+	if format["type"] != "json_schema" || schema["strict"] != true {
+		t.Errorf("expected strict json_schema response format: %v", format)
+	}
+	props := schema["schema"].(map[string]any)["properties"].(map[string]any)
+	item := props["questions"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
+	for _, field := range []string{"question", "options", "answer", "explanation", "alternative_questions", "option_variants", "extra_options"} {
+		if _, ok := item[field]; !ok {
+			t.Errorf("schema missing %s", field)
+		}
+	}
+
+	messages := allMessages(captured.Body)
+	for _, want := range []string{
+		"7", "5", "only chapter 3", "TCP is a transport layer protocol.",
+		"Existing question about IP?", "Liked question about UDP?",
+		"Current weak question?", "answer is ambiguous",
+		"NEVER reference \"the notes\"",
+	} {
+		if !strings.Contains(messages, want) {
+			t.Errorf("request messages missing %q", want)
+		}
+	}
+}
+
+func TestOpenAIParsesStructuredReply(t *testing.T) {
+	srv, _ := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
+	questions, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(questions) != 1 {
+		t.Fatalf("expected 1 question, got %d", len(questions))
+	}
+	q := questions[0]
+	if q.Question != "Which layer does TCP operate at?" || q.Answer[0] != "2" || q.Options[1] != "Transport" ||
+		q.ExtraOptions[0] != "Session" || q.OptionVariants[1][0] != "Layer 4" || q.AlternativeQuestions[0] == "" {
+		t.Errorf("unexpected question: %+v", q)
+	}
+}
+
+func TestOpenAIErrors(t *testing.T) {
+	cases := map[string]struct {
+		status int
+		reply  string
+	}{
+		"http error":        {http.StatusUnauthorized, `{"error": {"message": "bad key"}}`},
+		"refusal":           {http.StatusOK, `{"choices": [{"message": {"refusal": "I can't help with that"}}]}`},
+		"no choices":        {http.StatusOK, `{"choices": []}`},
+		"malformed content": {http.StatusOK, chatReply("not json")},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv, _ := fakeOpenAI(t, tc.status, tc.reply)
+			_, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+		})
+	}
+}

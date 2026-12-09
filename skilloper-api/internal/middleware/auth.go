@@ -90,3 +90,15 @@ func IsAdmin(c *gin.Context) bool {
 	}
 	return admin
 }
+
+// RequireAdmin refuses non-admin callers.
+func RequireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !IsAdmin(c) {
+			c.JSON(http.StatusForbidden, gin.H{"error": apperrors.ErrAdminRequired.Message, "code": apperrors.ErrAdminRequired.Code})
+			c.Abort()
+			return
+		}
+		c.Next()
+	}
+}
