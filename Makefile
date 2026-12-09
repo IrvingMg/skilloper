@@ -94,7 +94,7 @@ start:
 	@echo "Logs: api.log and app.log"
 	@echo "Run 'make stop' to stop both services"
 	cd skilloper-api && APP_ENV=$(APP_ENV) LOG_LEVEL=$(LOG_LEVEL) STATIC_MODE=none nohup go run -tags noembed . > ../api.log 2>&1 &
-	cd skilloper_app && nohup flutter run -d chrome --web-port 3001 > ../app.log 2>&1 &
+	cd skilloper_app && nohup flutter run -d web-server --web-port 3001 > ../app.log 2>&1 &
 	@echo "Services started. Use 'make stop' to stop them."
 
 stop:

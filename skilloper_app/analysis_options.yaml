@@ -6,6 +6,7 @@ analyzer:
     - "**/*.freezed.dart"
     - "build/**"
     - ".dart_tool/**"
+    - web/**
   errors:
     # Treat these as info instead of warnings
     inference_failure_on_instance_creation: info
