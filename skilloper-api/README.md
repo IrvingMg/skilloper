@@ -172,6 +172,29 @@ PORT=443 \
 ./build/skilloper
 ```
 
+## Reset a password
+
+To set a new password for any user, the Admin included, run this on the host:
+
+```bash
+./build/skilloper reset-password <username>
+```
+
+In Docker, where the container already has the database settings:
+
+```bash
+docker exec -it skilloper ./skilloper reset-password <username>
+```
+
+- It asks for the new password twice without showing it. There is no password argument or flag, so the password never lands in shell history or `ps`.
+- Without a terminal it reads one line from stdin, so you can pipe it from a secrets tool: `pass show skilloper/admin | skilloper reset-password admin_user`.
+- The username is matched as at login, ignoring case. The password follows the same rules as in the app.
+- All the user's sessions end at once, even with the server running, and the new password works straight away.
+- It needs only the database settings (`DB_DRIVER`, `DATABASE_PATH`, `DATABASE_URL` or `DATABASE_URL_FILE`), the same as the server's. It doesn't change the schema or create an Admin.
+- It prints one line naming the user and exits with 0, or prints the error and exits with 1, leaving the password unchanged.
+
+Failed-login blocks live in the running server's rate-limit store and aren't cleared by the command. They only cover one IP for that username and expire within 15 minutes.
+
 ## Reference
 
 - [API Endpoints](../docs/api-endpoints.md)

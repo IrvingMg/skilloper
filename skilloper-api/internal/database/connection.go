@@ -16,7 +16,8 @@ import (
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
-func openConnection(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
+// Open connects to the database without migrating it or bootstrapping the Admin.
+func Open(cfg *config.DatabaseConfig, log *zap.Logger) (*gorm.DB, error) {
 	var dialector gorm.Dialector
 
 	switch cfg.DBDriver {
@@ -62,7 +63,7 @@ func openConnection(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 }
 
 func New(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
-	db, err := openConnection(cfg, log)
+	db, err := Open(&cfg.DatabaseConfig, log)
 	if err != nil {
 		return nil, err
 	}

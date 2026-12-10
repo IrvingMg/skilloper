@@ -402,6 +402,10 @@ func (s *AuthService) validateUsername(username string) error {
 }
 
 func (s *AuthService) validatePassword(password string) error {
+	return validatePassword(password)
+}
+
+func validatePassword(password string) error {
 	if len(password) < models.MinPasswordLength || len(password) > models.MaxPasswordLength {
 		return apperrors.ErrInvalidPassword
 	}
@@ -448,17 +452,8 @@ func (s *AuthService) UpdatePassword(userID uint, req models.UpdatePasswordReque
 		return "", err
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), models.BcryptCost)
-	if err != nil {
-		return "", apperrors.NewInternalError("PASSWORD_HASH_FAILED", "Failed to hash password", err)
-	}
-
-	now := time.Now()
-	if err := s.db.Model(user).Updates(map[string]any{
-		"password_hash":         string(hashedPassword),
-		"tokens_invalidated_at": now,
-	}).Error; err != nil {
-		return "", apperrors.NewDatabaseError("PASSWORD_UPDATE_FAILED", "Failed to update password", err)
+	if err := storePassword(s.db, user, req.NewPassword); err != nil {
+		return "", err
 	}
 
 	token, err := s.generateToken(*user)
@@ -470,6 +465,40 @@ func (s *AuthService) UpdatePassword(userID uint, req models.UpdatePasswordReque
 		zap.Uint("user_id", userID))
 
 	return token, nil
+}
+
+// storePassword sets the user's password hash and ends their sessions, in one update.
+func storePassword(db *gorm.DB, user *models.User, password string) error {
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), models.BcryptCost)
+	if err != nil {
+		return apperrors.NewInternalError("PASSWORD_HASH_FAILED", "Failed to hash password", err)
+	}
+	if err := db.Model(user).Updates(map[string]any{
+		"password_hash":         string(hashedPassword),
+		"tokens_invalidated_at": time.Now(),
+	}).Error; err != nil {
+		return apperrors.NewDatabaseError("PASSWORD_UPDATE_FAILED", "Failed to update password", err)
+	}
+	return nil
+}
+
+// ResetPassword sets a new password for any user, as the Operator, and ends their sessions.
+// It returns the user's stored username.
+func ResetPassword(db *gorm.DB, username, password string) (string, error) {
+	var user models.User
+	if err := db.Where("username = ?", models.NormalizeUsername(username)).First(&user).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", apperrors.ErrUserNotFound
+		}
+		return "", apperrors.NewDatabaseError("USER_LOOKUP_FAILED", "Failed to lookup user", err)
+	}
+	if err := validatePassword(password); err != nil {
+		return "", err
+	}
+	if err := storePassword(db, &user, password); err != nil {
+		return "", err
+	}
+	return user.Username, nil
 }
 
 func (s *AuthService) ResetUserHistory(userID uint, password, clientIP string) (int64, error) {
