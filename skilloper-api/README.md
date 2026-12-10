@@ -12,6 +12,16 @@ Go REST API backend for the Skilloper platform (Gin, GORM, Zap). For setup and t
 
 Copy `.env.example` to `.env` for local development. The `.env` file is only loaded when `APP_ENV=development`, which `make start` and `make start-api` set for you.
 
+### Secrets in files
+
+`ADMIN_PASSWORD`, `JWT_SECRET`, `GENERATION_API_KEY`, `DATABASE_URL` and `REDIS_URL` can each be given as a file instead, with `ADMIN_PASSWORD_FILE`, `JWT_SECRET_FILE`, `GENERATION_API_KEY_FILE`, `DATABASE_URL_FILE` and `REDIS_URL_FILE`, for example `JWT_SECRET_FILE=/run/secrets/jwt_secret` with Docker or Kubernetes secrets. That keeps them out of `docker inspect` and the process environment.
+
+- One trailing newline (`\n` or `\r\n`) is removed; any other whitespace is kept.
+- The server refuses to start when a variable and its `_FILE` version are both set, or when the file is missing, unreadable or empty.
+- A value from a file is checked the same way as one from the variable.
+
+Only these five variables work this way. `TLS_CERT_FILE` and `TLS_KEY_FILE` are paths to the certificate and key, as before.
+
 ### Server
 
 | Variable | Default | Description |
@@ -33,7 +43,7 @@ Copy `.env.example` to `.env` for local development. The `.env` file is only loa
 |----------|---------|-------------|
 | `DB_DRIVER` | `sqlite` | `sqlite` or `postgres` |
 | `DATABASE_PATH` | `skilloper.db` | SQLite file path |
-| `DATABASE_URL` | - | PostgreSQL connection URL (required when `DB_DRIVER=postgres`) |
+| `DATABASE_URL` | - | PostgreSQL connection URL (required when `DB_DRIVER=postgres`). Or `DATABASE_URL_FILE` |
 | `DB_MAX_OPEN_CONNS` | `25` | Max open connections (PostgreSQL only) |
 | `DB_MAX_IDLE_CONNS` | `10` | Max idle connections (PostgreSQL only) |
 | `DB_CONN_MAX_LIFETIME_MINS` | `30` | Max connection lifetime in minutes (PostgreSQL only) |
@@ -45,7 +55,7 @@ The schema is auto-migrated with GORM on startup. There are no migration scripts
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `JWT_SECRET` | **Required** | Secret for signing tokens, at least 32 characters |
+| `JWT_SECRET` | **Required** | Secret for signing tokens, at least 32 characters. Or `JWT_SECRET_FILE` |
 | `JWT_EXPIRY` | `1` | Access token lifetime: `1` or `1h` (hours), `30m` (minutes), `60s` (seconds) |
 | `REFRESH_TOKEN_EXPIRY` | `168` | Refresh token lifetime: `168` or `168h` (hours), `30m` (minutes) |
 | `ADMIN_USERNAME` | **Required** | Admin created on first startup: 6-30 characters, letters, digits and underscore |
@@ -72,7 +82,7 @@ Rate limiting is always on. With `REDIS_URL` set, limits are kept in Redis and t
 | `RATE_LIMIT_REGISTER` | `3-M` | Register limit per IP and username |
 | `RATE_LIMIT_API` | `120-M` | Limit per authenticated user |
 | `LOGIN_MAX_FAILURES` | `5` | Failed password checks an IP may make for one username in 15 minutes. After that, that IP's attempts for that username are refused (`TOO_MANY_FAILED_LOGINS`) until the window passes; a successful login clears the count. Changing password, clearing history and deleting the account count too. Accounts are never locked |
-| `REDIS_URL` | - | Redis URL. Without it, limits are kept in memory |
+| `REDIS_URL` | - | Redis URL. Without it, limits are kept in memory. Or `REDIS_URL_FILE` |
 | `REDIS_KEY_PREFIX` | `skilloper` | Prefix for rate limit keys |
 
 **Format:** `count-period`, for example `5-M` = 5 per minute. Periods: `S` (second), `M` (minute), `H` (hour), `D` (day). Login and register also get IP-only limits of 3x these values.
@@ -98,7 +108,7 @@ Off by default. When on, Study Notes are sent to the chosen provider. The server
 |----------|---------|-------------|
 | `GENERATION_ENABLED` | `false` | Turn on quiz generation from Study Notes |
 | `GENERATION_PROVIDER` | `anthropic` | `anthropic` or `openai` |
-| `GENERATION_API_KEY` | - | API key for the chosen provider |
+| `GENERATION_API_KEY` | - | API key for the chosen provider. Or `GENERATION_API_KEY_FILE` |
 | `GENERATION_MODEL` | `claude-opus-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) | Model to use, see below |
 | `GENERATION_DAILY_QUESTION_QUOTA` | `100` | Questions per user per 24 hours (admins are unlimited) |
 | `GENERATION_MAX_NOTES_BYTES` | `102400` | Study Notes size limit for a new quiz (100 KB) |

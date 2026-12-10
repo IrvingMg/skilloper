@@ -45,12 +45,8 @@ func init() {
 }
 
 type Config struct {
-	AppEnv             string
+	DatabaseConfig
 	Port               string
-	DBDriver           string
-	DatabasePath       string
-	DatabaseURL        string
-	DBPool             DBPoolConfig
 	AllowedOrigins     []string
 	AllowedMethods     []string
 	AllowedHeaders     []string
@@ -101,6 +97,15 @@ type GenerationConfig struct {
 	MaxQuestions       int
 }
 
+// DatabaseConfig is the part of the config needed to open the database, loadable on its own.
+type DatabaseConfig struct {
+	AppEnv       string
+	DBDriver     string
+	DatabasePath string
+	DatabaseURL  string
+	DBPool       DBPoolConfig
+}
+
 type DBPoolConfig struct {
 	MaxOpenConns    int
 	MaxIdleConns    int
@@ -133,35 +138,40 @@ func (t TLSConfig) Enabled() bool {
 }
 
 // IsProduction returns true if running in production environment
-func (c *Config) IsProduction() bool {
+func (c *DatabaseConfig) IsProduction() bool {
 	return c.AppEnv == EnvProduction
 }
 
 // IsDevelopment returns true if running in development environment
-func (c *Config) IsDevelopment() bool {
+func (c *DatabaseConfig) IsDevelopment() bool {
 	return c.AppEnv == EnvDevelopment
 }
 
 // Load loads configuration from environment variables with defaults
 func Load() *Config {
-	appEnv := getEnv("APP_ENV", "")
-	dbDriver := normalizeDBDriver(getEnv("DB_DRIVER", DBDriverSQLite))
+	database, err := LoadDatabase()
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	// Admin credentials: always required (use .env file in development)
 	adminUsername := requireEnv("ADMIN_USERNAME")
-	adminPassword := requireEnv("ADMIN_PASSWORD")
+	adminPassword := mustSecret("ADMIN_PASSWORD")
+	if adminPassword == "" {
+		log.Fatal("Required environment variable ADMIN_PASSWORD (or ADMIN_PASSWORD_FILE) is not set")
+	}
+	jwtSecret := mustSecret("JWT_SECRET")
+	if jwtSecret == "" {
+		log.Fatal("Required environment variable JWT_SECRET (or JWT_SECRET_FILE) is not set")
+	}
 
 	cfg := &Config{
-		AppEnv:             appEnv,
+		DatabaseConfig:     *database,
 		Port:               getEnv("PORT", "8080"),
-		DBDriver:           dbDriver,
-		DatabasePath:       getEnv("DATABASE_PATH", "skilloper.db"),
-		DatabaseURL:        getEnv("DATABASE_URL", ""),
-		DBPool:             parseDBPoolConfig(),
 		AllowedOrigins:     parseAllowedOrigins(),
 		AllowedMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:     []string{"Origin", "Content-Type", "Authorization"},
-		JWTSecret:          requireEnv("JWT_SECRET"),
+		JWTSecret:          jwtSecret,
 		JWTExpiry:          parseJWTExpiry(),
 		RefreshTokenExpiry: parseRefreshTokenExpiry(),
 		AdminUsername:      adminUsername,
@@ -179,12 +189,6 @@ func Load() *Config {
 		LoginMaxFailures:   getEnvInt("LOGIN_MAX_FAILURES", 5),
 	}
 
-	if cfg.DBDriver != DBDriverSQLite && cfg.DBDriver != DBDriverPostgres {
-		log.Fatalf("Unsupported DB_DRIVER: %s (must be 'sqlite' or 'postgres')", cfg.DBDriver)
-	}
-	if cfg.DBDriver == DBDriverPostgres && cfg.DatabaseURL == "" {
-		log.Fatal("DATABASE_URL is required when DB_DRIVER=postgres")
-	}
 	if cfg.StaticMode != StaticModeEmbed && cfg.StaticMode != StaticModeDir && cfg.StaticMode != StaticModeNone {
 		log.Fatalf("Invalid STATIC_MODE: %s (must be 'embed', 'dir', or 'none')", cfg.StaticMode)
 	}
@@ -220,6 +224,37 @@ func Load() *Config {
 	}
 
 	return cfg
+}
+
+// LoadDatabase loads only the database settings, as the server reads them.
+func LoadDatabase() (*DatabaseConfig, error) {
+	databaseURL, err := readSecret("DATABASE_URL")
+	if err != nil {
+		return nil, err
+	}
+	cfg := &DatabaseConfig{
+		AppEnv:       getEnv("APP_ENV", ""),
+		DBDriver:     normalizeDBDriver(getEnv("DB_DRIVER", DBDriverSQLite)),
+		DatabasePath: getEnv("DATABASE_PATH", "skilloper.db"),
+		DatabaseURL:  databaseURL,
+		DBPool:       parseDBPoolConfig(),
+	}
+	if cfg.DBDriver != DBDriverSQLite && cfg.DBDriver != DBDriverPostgres {
+		return nil, fmt.Errorf("unsupported DB_DRIVER: %s (must be 'sqlite' or 'postgres')", cfg.DBDriver)
+	}
+	if cfg.DBDriver == DBDriverPostgres && cfg.DatabaseURL == "" {
+		return nil, errors.New("DATABASE_URL (or DATABASE_URL_FILE) is required when DB_DRIVER=postgres")
+	}
+	return cfg, nil
+}
+
+// mustSecret is readSecret for config loading, where a bad secret stops the start.
+func mustSecret(name string) string {
+	value, err := readSecret(name)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return value
 }
 
 // parseJWTExpiry parses the JWT_EXPIRY environment variable
@@ -349,7 +384,7 @@ func parseRateLimitConfig() RateLimitConfig {
 // parseRedisConfig parses Redis configuration
 func parseRedisConfig() RedisConfig {
 	return RedisConfig{
-		URL:       getEnv("REDIS_URL", ""),
+		URL:       mustSecret("REDIS_URL"),
 		KeyPrefix: getEnv("REDIS_KEY_PREFIX", "skilloper"),
 	}
 }
@@ -411,7 +446,7 @@ func parseGenerationConfig() GenerationConfig {
 	return GenerationConfig{
 		Enabled:            getEnvBool("GENERATION_ENABLED", false),
 		Provider:           provider,
-		APIKey:             getEnv("GENERATION_API_KEY", ""),
+		APIKey:             mustSecret("GENERATION_API_KEY"),
 		Model:              getEnv("GENERATION_MODEL", defaultGenerationModels[provider]),
 		DailyQuestionQuota: getEnvInt("GENERATION_DAILY_QUESTION_QUOTA", 100),
 		MaxNotesBytes:      getEnvInt("GENERATION_MAX_NOTES_BYTES", 100*1024),
@@ -433,7 +468,7 @@ func (g GenerationConfig) validate() error {
 		return fmt.Errorf("invalid GENERATION_PROVIDER: %s (must be 'openai' or 'anthropic')", g.Provider)
 	}
 	if g.APIKey == "" {
-		return errors.New("GENERATION_API_KEY is required when GENERATION_ENABLED=true")
+		return errors.New("GENERATION_API_KEY (or GENERATION_API_KEY_FILE) is required when GENERATION_ENABLED=true")
 	}
 	return nil
 }

@@ -248,7 +248,7 @@ func TestConfig_IsProduction(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.appEnv, func(t *testing.T) {
-			cfg := &Config{AppEnv: tt.appEnv}
+			cfg := &Config{DatabaseConfig: DatabaseConfig{AppEnv: tt.appEnv}}
 			if got := cfg.IsProduction(); got != tt.want {
 				t.Errorf("IsProduction() = %v, want %v", got, tt.want)
 			}
@@ -269,7 +269,7 @@ func TestConfig_IsDevelopment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.appEnv, func(t *testing.T) {
-			cfg := &Config{AppEnv: tt.appEnv}
+			cfg := &Config{DatabaseConfig: DatabaseConfig{AppEnv: tt.appEnv}}
 			if got := cfg.IsDevelopment(); got != tt.want {
 				t.Errorf("IsDevelopment() = %v, want %v", got, tt.want)
 			}

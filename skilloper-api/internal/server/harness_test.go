@@ -37,9 +37,11 @@ type testAPI struct {
 
 func testConfig(dbPath string) *config.Config {
 	return &config.Config{
-		AppEnv:             config.EnvProduction,
-		DBDriver:           config.DBDriverSQLite,
-		DatabasePath:       dbPath,
+		DatabaseConfig: config.DatabaseConfig{
+			AppEnv:       config.EnvProduction,
+			DBDriver:     config.DBDriverSQLite,
+			DatabasePath: dbPath,
+		},
 		JWTSecret:          "test-secret-key-at-least-32-characters-long",
 		JWTExpiry:          time.Hour,
 		RefreshTokenExpiry: time.Hour,
