@@ -73,7 +73,7 @@ Non-admins get `403` with code `ADMIN_REQUIRED`.
 | `GET` | `/quizzes/summaries` | Get paginated quiz summaries |
 | `POST` | `/quizzes` | Create quiz (JSON body) or import from file (multipart/form-data) |
 | `POST` | `/quizzes?dry_run=true` | Validate a JSON body or import file and return the Draft without saving |
-| `GET` | `/quizzes/{id}` | Get specific quiz with alternative text selection |
+| `GET` | `/quizzes/{id}` | Get a quiz. `?view=edit` adds correct answers, alternative questions, extra wrong answers and option wordings |
 | `PUT` | `/quizzes/{id}` | Update quiz |
 | `DELETE` | `/quizzes/{id}` | Delete quiz |
 | `POST` | `/quizzes/bulk-delete` | Bulk delete multiple quizzes |
@@ -179,7 +179,7 @@ Both practice and exam modes create attempts at quiz start to ensure consistent 
 | **Practice** | Attempt created (in_progress) | Calls `PATCH /attempts/:id` with no answers (marks as abandoned) | Complete attempt |
 | **Exam** | Attempt created (in_progress) | Calls `PATCH /attempts/:id` with no answers (marks as abandoned) | Complete attempt |
 
-- **Both modes**: Attempts are created at start to lock in randomized question/option variants. The `displayed_questions` in the response contains the exact text to show the user.
+- **Both modes**: Attempts are created at start to lock in randomized question and option text. The `displayed_questions` in the response contains the exact text to show the user.
 - **Abandoning**: Exiting early marks the attempt as `abandoned` in both modes.
 
 ## Usage Examples
@@ -732,8 +732,8 @@ Response:
 
 **Response Fields:**
 - `displayed_questions` - Array of questions with server-randomized text and options. Use these exact values for display to ensure consistency with results.
-- `question_text` - The randomized question text (may be an alternative variant)
-- `options` - The randomized options (may have alternative text variants applied)
+- `question_text` - The randomized question text (may be one of the `alternative_questions`)
+- `options` - The randomized options: may use `option_wordings`, and wrong options may be swapped for `extra_wrong_answers`. Right answers keep their index
 
 ### Update Quiz Attempt
 
@@ -928,7 +928,7 @@ The API returns structured error responses:
 | `USER_NOT_FOUND` | User with given ID doesn't exist |
 | `INVALID_RATING` | Rating is not `up` or `down` |
 | `GENERATION_NOT_FOUND` | Generation doesn't exist or isn't yours |
-| `TOO_MANY_ALTERNATIVE_QUESTIONS` / `TOO_MANY_EXTRA_OPTIONS` / `TOO_MANY_QUESTIONS` | A limit from [quiz-schema.md](quiz-schema.md#limits) was exceeded |
+| `TOO_MANY_ALTERNATIVE_QUESTIONS` / `TOO_MANY_EXTRA_WRONG_ANSWERS` / `TOO_MANY_QUESTIONS` | A limit from [quiz-schema.md](quiz-schema.md#limits) was exceeded |
 | `GENERATION_*`, `STUDY_NOTES_*`, `QUIZ_HAS_NO_STUDY_NOTES` | See [Generate a Quiz from Study Notes](#generate-a-quiz-from-study-notes) |
 
 ### HTTP Status Codes
@@ -954,7 +954,7 @@ When rate limiting is enabled, the API enforces request limits to prevent abuse.
 
 | Endpoint | Limit | Key |
 |----------|-------|-----|
-| `POST /sessions` (login) | 5/min | IP + username |
+| `POST /sessions` (login) and `POST /sessions/refresh` | 5/min | IP + username |
 | `POST /users` (register) | 3/min | IP + username |
 | All authenticated endpoints | 120/min | User ID |
 

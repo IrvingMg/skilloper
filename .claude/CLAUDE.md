@@ -24,9 +24,9 @@ make stop            # Stop both services
 ### API Development (skilloper-api/)
 ```bash
 make start-api                          # Start server on :8080 with auto env loading
-go test ./internal/services/            # Run specific package tests
-go test -run TestQuizService ./...      # Run single test by name
-go test -cover ./...                    # Run with coverage
+go test ./internal/services/                    # Run specific package tests
+go test -tags noembed -run TestQuizService ./... # Run single test by name
+go test -tags noembed -cover ./...              # Run with coverage (noembed: no Flutter build needed)
 ```
 
 ### Flutter App Development (skilloper_app/)
@@ -72,7 +72,7 @@ Key patterns:
 ### Security Model
 - Correct answers never sent to client during quiz play
 - Server validates all answers (prevents score tampering)
-- Frontend shuffles option display order; backend selects alternative text variants
+- Frontend shuffles option display order; backend selects alternative wordings and swaps in extra wrong answers (right answers keep their index)
 - Rate limiting with dual-layer protection (IP-only + IP:username)
 
 ## Code Style
@@ -103,5 +103,8 @@ Key optional variables:
 
 ## Documentation
 
+- `skilloper-api/README.md` - All environment variables, building and production (single source for configuration)
 - `docs/api-endpoints.md` - Complete API reference with curl examples
 - `docs/quiz-schema.md` - Quiz import formats (Simple JSON, Internal JSON)
+- `docs/quiz-generation-prompt.md` - Copy-paste prompt for chat tools; keep in sync with `skilloper-api/internal/generator/prompt.md` and the prompt in `skilloper_app/lib/screens/import_help_screen.dart`
+- `docs/adr/`, `docs/specs/` - Architecture decisions and feature specs

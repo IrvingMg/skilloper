@@ -1,78 +1,128 @@
 # Skilloper API
 
-Go REST API backend for the Skilloper platform.
+Go REST API backend for the Skilloper platform (Gin, GORM, Zap). For setup and the `make` commands, see the [root README](../README.md).
 
 ## Prerequisites
 
-- Go 1.24+
-- PostgreSQL (for production) or SQLite (for development)
-- Redis (optional, required when rate limiting is enabled)
-
-## Quick Start
-
-```bash
-# From repo root
-make install-deps  # Install dependencies
-cp skilloper-api/.env.example skilloper-api/.env
-# Edit .env with your values
-make start-api     # Start API server
-```
+- Go 1.25+
+- SQLite (default, nothing to install) or PostgreSQL
+- Redis (only when rate limiting is enabled)
 
 ## Configuration
 
-Copy `.env.example` to `.env` and configure:
+Copy `.env.example` to `.env` for local development. The `.env` file is only loaded when `APP_ENV=development`, which `make start` and `make start-api` set for you.
+
+### Server
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_ENV` | - | Set to `development` to load .env file |
+| `APP_ENV` | - | `development` loads `.env`; `production` for deployments |
 | `PORT` | `8080` | Server port |
-| `DB_DRIVER` | `sqlite` | Database driver (`sqlite` or `postgres`) |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `ALLOWED_ORIGINS` | `localhost` and `127.0.0.1` on ports 3000 and 3001 | Comma-separated CORS origins |
+| `TLS_CERT_FILE` | - | TLS certificate path; HTTPS when set together with `TLS_KEY_FILE` |
+| `TLS_KEY_FILE` | - | TLS private key path; HTTPS when set together with `TLS_CERT_FILE` |
+| `STATIC_MODE` | `embed` | `embed` (app in the binary), `dir` (from `STATIC_DIR`) or `none` (API only) |
+| `STATIC_DIR` | - | Path to the Flutter web build (required when `STATIC_MODE=dir`) |
+
+**TLS:** set both files for HTTPS, or neither for HTTP. Setting only one stops the server with an error.
+
+### Database
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DB_DRIVER` | `sqlite` | `sqlite` or `postgres` |
 | `DATABASE_PATH` | `skilloper.db` | SQLite file path |
-| `DATABASE_URL` | - | PostgreSQL connection URL (required when DB_DRIVER=postgres) |
-| `DB_MAX_OPEN_CONNS` | `25` | Max open database connections (PostgreSQL only) |
-| `DB_MAX_IDLE_CONNS` | `10` | Max idle database connections (PostgreSQL only) |
+| `DATABASE_URL` | - | PostgreSQL connection URL (required when `DB_DRIVER=postgres`) |
+| `DB_MAX_OPEN_CONNS` | `25` | Max open connections (PostgreSQL only) |
+| `DB_MAX_IDLE_CONNS` | `10` | Max idle connections (PostgreSQL only) |
 | `DB_CONN_MAX_LIFETIME_MINS` | `30` | Max connection lifetime in minutes (PostgreSQL only) |
 | `DB_CONN_MAX_IDLE_TIME_MINS` | `5` | Max idle time in minutes (PostgreSQL only) |
-| `JWT_SECRET` | **Required** | Secret key for signing JWT tokens |
-| `JWT_EXPIRY` | `24` | Token expiry time in hours |
-| `ADMIN_USERNAME` | **Required** | Admin username (6-30 chars) |
-| `ADMIN_PASSWORD` | **Required** | Admin password (8-72 chars) |
-| `ALLOWED_ORIGINS` | localhost:3000,3001 | Comma-separated CORS origins |
+
+The schema is auto-migrated with GORM on startup. There are no migration scripts: renamed fields get new columns, and old columns are left in place.
+
+### Authentication
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `JWT_SECRET` | **Required** | Secret for signing tokens, at least 32 characters |
+| `JWT_EXPIRY` | `1` | Access token lifetime: `1` or `1h` (hours), `30m` (minutes), `60s` (seconds) |
+| `REFRESH_TOKEN_EXPIRY` | `168` | Refresh token lifetime: `168` or `168h` (hours), `30m` (minutes) |
+| `ADMIN_USERNAME` | **Required** | Admin created on first startup: 6-30 characters, letters, digits and underscore |
+| `ADMIN_PASSWORD` | **Required** | 8-72 characters, with an uppercase letter, a lowercase letter and a digit |
+
+### Rate Limiting
+
+| Variable | Default | Description |
+|----------|---------|-------------|
 | `RATE_LIMIT_ENABLED` | `false` | Enable rate limiting (requires Redis) |
-| `RATE_LIMIT_LOGIN` | `5-M` | Login rate limit per IP:username |
-| `RATE_LIMIT_REGISTER` | `3-M` | Register rate limit per IP:username |
-| `RATE_LIMIT_API` | `120-M` | API rate limit per authenticated user |
-| `REDIS_URL` | - | Redis URL (required when rate limiting enabled) |
-| `REDIS_KEY_PREFIX` | `skilloper` | Redis key prefix for rate limits |
-| `TLS_CERT_FILE` | - | Path to TLS certificate (enables HTTPS with TLS_KEY_FILE) |
-| `TLS_KEY_FILE` | - | Path to TLS private key (enables HTTPS with TLS_CERT_FILE) |
-| `LOG_LEVEL` | `info` | Logging level: `debug`, `info`, `warn`, `error` |
-| `STATIC_MODE` | `embed` | Static file mode: `embed` (in binary), `dir` (STATIC_DIR), `none` (API only) |
-| `STATIC_DIR` | - | Path to Flutter web build (required when STATIC_MODE=dir) |
+| `RATE_LIMIT_GRACEFUL_FALLBACK` | `true` | Turn rate limiting off instead of failing when Redis is unavailable |
+| `RATE_LIMIT_LOGIN` | `5-M` | Login and token refresh limit per IP and username |
+| `RATE_LIMIT_REGISTER` | `3-M` | Register limit per IP and username |
+| `RATE_LIMIT_API` | `120-M` | Limit per authenticated user |
+| `REDIS_URL` | - | Redis URL (required when rate limiting is enabled) |
+| `REDIS_KEY_PREFIX` | `skilloper` | Prefix for rate limit keys |
 
-**Rate limit format:** `count-period` (e.g., `5-M` = 5 per minute). Periods: S (second), M (minute), H (hour), D (day). IP-only limits are automatically 3x the configured values.
+**Format:** `count-period`, for example `5-M` = 5 per minute. Periods: `S` (second), `M` (minute), `H` (hour), `D` (day). Login and register also get IP-only limits of 3x these values.
 
-## Development
+### Quiz Generation
 
-### Using Makefile (Recommended)
+Off by default. When on, Study Notes are sent to the chosen provider. The server refuses to start when `GENERATION_ENABLED=true` and the API key is empty or the provider is unknown, and whenever the old `OPENAI_API_KEY` / `OPENAI_MODEL` variables are still set. Admins turn generation on per user (see [Users (Admin)](../docs/api-endpoints.md#users-admin)).
 
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GENERATION_ENABLED` | `false` | Turn on quiz generation from Study Notes |
+| `GENERATION_PROVIDER` | `anthropic` | `anthropic` or `openai` |
+| `GENERATION_API_KEY` | - | API key for the chosen provider |
+| `GENERATION_MODEL` | `claude-opus-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) | Model to use, see below |
+| `GENERATION_DAILY_QUESTION_QUOTA` | `100` | Questions per user per 24 hours (admins are unlimited) |
+| `GENERATION_MAX_NOTES_BYTES` | `102400` | Study Notes size limit (100 KB) |
+| `GENERATION_MAX_QUESTIONS` | `30` | Max questions per Generation |
+
+**Choosing a model:** the model must support structured output (JSON schema), and Anthropic models must also support the `effort` setting. List the models your key can use, then set `GENERATION_MODEL` to an `id` from the list.
+
+Anthropic, with only the models that qualify:
 ```bash
-# From repo root
-make help          # See all available commands
-make start-api     # Start API server (sets APP_ENV=development)
-make start         # Start both API and Flutter app
-make stop          # Stop all services
+curl -s https://api.anthropic.com/v1/models?limit=100 \
+  -H "x-api-key: $GENERATION_API_KEY" \
+  -H "anthropic-version: 2026-10-21" \
+  | jq -r '.data[] | select(.capabilities.structured_outputs.supported and .capabilities.effort.supported) | "\(.id)\t\(.display_name)"'
 ```
 
-## Production
+OpenAI (the list does not show capabilities; check structured output support in OpenAI's model docs):
+```bash
+curl -s https://api.openai.com/v1/models \
+  -H "Authorization: Bearer $GENERATION_API_KEY" \
+  | jq -r '.data[].id' | sort
+```
 
-### With PostgreSQL, Rate Limiting, and TLS
+The prompt the server sends is in [internal/generator/prompt.md](internal/generator/prompt.md).
+
+## Building and Running
+
+The root package embeds the Flutter web build from `static/`, so a plain `go build` fails until it exists. Use the `make` targets from the repo root:
+
+```bash
+make build       # Flutter app + Go binary with the app embedded: build/skilloper
+make build-api   # API-only binary, no app: build/skilloper-api
+```
+
+To run or test the API directly without the app, add the `noembed` tag:
+
+```bash
+APP_ENV=development STATIC_MODE=none go run -tags noembed .
+go test -tags noembed ./...
+go test -tags noembed -cover ./...
+go test -run TestQuizService ./internal/services/
+```
+
+### Production example: PostgreSQL, rate limiting and TLS
 
 ```bash
 APP_ENV=production \
 DB_DRIVER=postgres \
 DATABASE_URL="postgres://user:pass@host:5432/skilloper?sslmode=require" \
-JWT_SECRET="your-production-secret" \
+JWT_SECRET="your-production-secret-at-least-32-chars" \
 ADMIN_USERNAME="admin_user" \
 ADMIN_PASSWORD="SecurePass123!" \
 RATE_LIMIT_ENABLED=true \
@@ -80,36 +130,10 @@ REDIS_URL="redis://localhost:6379" \
 TLS_CERT_FILE="/etc/letsencrypt/live/example.com/fullchain.pem" \
 TLS_KEY_FILE="/etc/letsencrypt/live/example.com/privkey.pem" \
 PORT=443 \
-./app
+./build/skilloper
 ```
 
-**TLS:** When both `TLS_CERT_FILE` and `TLS_KEY_FILE` are set, the server runs HTTPS. Omit both for HTTP. Setting only one will cause the server to exit with an error.
+## Reference
 
-### Build
-
-```bash
-go build -o app
-```
-
-## Database
-
-- **Development:** SQLite (auto-created as `skilloper.db`)
-- **Production:** PostgreSQL (with configurable connection pooling)
-- **Schema:** Auto-migrated on startup using GORM
-
-## API Reference
-
-- **[API Endpoints](../docs/api-endpoints.md)** - Complete endpoint reference
-- **[Quiz Schema](../docs/quiz-schema.md)** - Quiz import formats
-
-## Testing
-
-```bash
-# Using Makefile (from repo root)
-make test-api              # Run Go tests
-
-# Direct Go commands
-go test ./...              # Run all tests
-go test -cover ./...       # With coverage
-go test ./internal/services/  # Specific package
-```
+- [API Endpoints](../docs/api-endpoints.md)
+- [Quiz Import Formats](../docs/quiz-schema.md)
