@@ -87,7 +87,7 @@ func (s *GenerationService) RecoverAndCleanup() {
 
 func (s *GenerationService) deleteExpired() {
 	cutoff := time.Now().Add(-generationRetention)
-	if err := s.db.Where("created_at < ?", cutoff).Delete(&models.Generation{}).Error; err != nil {
+	if err := s.db.Unscoped().Where("created_at < ?", cutoff).Delete(&models.Generation{}).Error; err != nil {
 		s.log.Error("Failed to delete expired generations", zap.Error(err))
 	}
 }
@@ -172,18 +172,55 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 }
 
 func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested int) error {
-	var used int64
-	if err := tx.Model(&models.Generation{}).
-		Where("user_id = ? AND status <> ? AND created_at > ?", userID, models.GenerationStatusFailed, time.Now().Add(-quotaWindow)).
-		Select("COALESCE(SUM(question_count), 0)").
-		Scan(&used).Error; err != nil {
-		return apperrors.ErrGenerationStoreFailed
+	quota, err := s.quotaUsage(tx, userID)
+	if err != nil {
+		return err
 	}
-	remaining := max(s.cfg.DailyQuestionQuota-int(used), 0)
-	if requested > remaining {
-		return apperrors.NewQuotaExceededError(remaining, s.cfg.DailyQuestionQuota)
+	if requested > *quota.Remaining {
+		return apperrors.NewQuotaExceededError(*quota.Remaining, s.cfg.DailyQuestionQuota)
 	}
 	return nil
+}
+
+// Quota reports how many questions the user may still generate in the rolling 24-hour window.
+func (s *GenerationService) Quota(userID uint) (*models.GenerationQuotaResponse, error) {
+	if !s.cfg.Enabled || s.generator == nil {
+		return nil, apperrors.ErrGenerationDisabled
+	}
+	var user models.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return nil, apperrors.ErrUnauthorized
+	}
+	if !user.MayGenerate() {
+		return nil, apperrors.ErrGenerationNotAllowed
+	}
+	if user.IsAdmin {
+		return &models.GenerationQuotaResponse{Unlimited: true}, nil
+	}
+	return s.quotaUsage(s.db, userID)
+}
+
+func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint) (*models.GenerationQuotaResponse, error) {
+	var counted []models.Generation
+	if err := tx.Unscoped().Select("question_count", "created_at").
+		Where("user_id = ? AND status <> ? AND created_at > ?", userID, models.GenerationStatusFailed, time.Now().Add(-quotaWindow)).
+		Order("created_at").
+		Find(&counted).Error; err != nil {
+		return nil, apperrors.ErrGenerationStoreFailed
+	}
+	used := 0
+	for _, g := range counted {
+		used += g.QuestionCount
+	}
+	limit := s.cfg.DailyQuestionQuota
+	used = min(used, limit)
+	remaining := limit - used
+	quota := &models.GenerationQuotaResponse{Limit: &limit, Used: &used, Remaining: &remaining}
+	if len(counted) > 0 {
+		next := counted[0].CreatedAt.Add(quotaWindow)
+		quota.NextAvailableAt = &next
+	}
+	return quota, nil
 }
 
 func (s *GenerationService) validateCount(count int) error {
@@ -452,7 +489,7 @@ func (s *GenerationService) List(userID uint, filter models.GenerationFilter) ([
 	return result, nil
 }
 
-// Delete discards a finished Generation.
+// Delete discards a finished Generation: its Study Notes and Draft are cleared, and it keeps counting against the quota.
 func (s *GenerationService) Delete(userID, id uint) error {
 	gen, err := s.owned(userID, id)
 	if err != nil {
@@ -461,10 +498,15 @@ func (s *GenerationService) Delete(userID, id uint) error {
 	if gen.Status == models.GenerationStatusPending {
 		return apperrors.ErrGenerationPending
 	}
-	if err := s.db.Delete(gen).Error; err != nil {
-		return apperrors.ErrGenerationStoreFailed
-	}
-	return nil
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(gen).Updates(map[string]any{"study_notes": "", "draft": ""}).Error; err != nil {
+			return apperrors.ErrGenerationStoreFailed
+		}
+		if err := tx.Delete(gen).Error; err != nil {
+			return apperrors.ErrGenerationStoreFailed
+		}
+		return nil
+	})
 }
 
 func (s *GenerationService) toResponse(g models.Generation) models.GenerationResponse {

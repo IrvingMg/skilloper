@@ -50,3 +50,32 @@ class Generation {
   List<dynamic> get draftQuestions =>
       (draft?['questions'] as List<dynamic>?) ?? const [];
 }
+
+/// The user's daily question quota for Generations; admins are unlimited.
+class GenerationQuota {
+  final bool unlimited;
+  final int limit;
+  final int remaining;
+
+  /// When the oldest counted Generation leaves the 24-hour window.
+  final DateTime? nextAvailableAt;
+
+  const GenerationQuota({
+    required this.unlimited,
+    this.limit = 0,
+    this.remaining = 0,
+    this.nextAvailableAt,
+  });
+
+  factory GenerationQuota.fromJson(Map<String, dynamic> json) {
+    final next = json['next_available_at'] as String?;
+    return GenerationQuota(
+      unlimited: json['unlimited'] as bool? ?? false,
+      limit: json['limit'] as int? ?? 0,
+      remaining: json['remaining'] as int? ?? 0,
+      nextAvailableAt: next == null ? null : DateTime.parse(next),
+    );
+  }
+
+  bool allows(int count) => unlimited || count <= remaining;
+}

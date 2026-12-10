@@ -72,6 +72,17 @@ String formatRelativeDateWithTime(DateTime date) {
   }
 }
 
+/// Format a time within the next day as "at HH:MM" or "tomorrow at HH:MM".
+String formatUpcomingTime(DateTime date) {
+  final localDate = date.toLocal();
+  final now = DateTime.now();
+  final sameDay =
+      localDate.year == now.year &&
+      localDate.month == now.month &&
+      localDate.day == now.day;
+  return '${sameDay ? '' : 'tomorrow '}at ${_formatTime(localDate)}';
+}
+
 /// Format time as HH:MM with zero-padding
 String _formatTime(DateTime date) {
   final hour = date.hour.toString().padLeft(2, '0');

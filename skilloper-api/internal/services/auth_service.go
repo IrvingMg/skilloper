@@ -517,7 +517,7 @@ func (s *AuthService) DeleteAccount(userID uint, password string) error {
 		if err := s.deleteUserQuizzes(tx, userID); err != nil {
 			return err
 		}
-		if err := tx.Where("user_id = ?", userID).Delete(&models.Generation{}).Error; err != nil {
+		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&models.Generation{}).Error; err != nil {
 			return err
 		}
 		return tx.Delete(user).Error

@@ -217,6 +217,7 @@ func (s *Server) setupRoutes() {
 		// Generation routes
 		protected.POST("/generations", s.generationHandler.CreateGeneration)
 		protected.GET("/generations", s.generationHandler.ListGenerations)
+		protected.GET("/generations/quota", s.generationHandler.GetQuota)
 		protected.GET("/generations/:id", s.generationHandler.GetGeneration)
 		protected.DELETE("/generations/:id", s.generationHandler.DeleteGeneration)
 

@@ -4,12 +4,15 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/limits.dart';
+import '../../models/generation.dart';
+import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/slider_number_field.dart';
+import 'generation_quota_text.dart';
 
 // Mirrors the server, which removes images before measuring Study Notes.
 final _imagePatterns = [
@@ -47,10 +50,28 @@ class StudyNotesStep extends StatefulWidget {
 }
 
 class _StudyNotesStepState extends State<StudyNotesStep> {
+  GenerationQuota? _quota;
+
   @override
   void initState() {
     super.initState();
     widget.studyNotesController.addListener(_refresh);
+    _loadQuota();
+  }
+
+  @override
+  void didUpdateWidget(StudyNotesStep oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isGenerating && !widget.isGenerating) _loadQuota();
+  }
+
+  Future<void> _loadQuota() async {
+    try {
+      final quota = await ApiService().getGenerationQuota();
+      if (mounted) setState(() => _quota = quota);
+    } on Exception {
+      // The server still enforces the quota when generating.
+    }
   }
 
   @override
@@ -167,6 +188,7 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
           max: GenerationLimits.maxQuestions,
           onChanged: widget.isGenerating ? null : widget.onQuestionCountChanged,
         ),
+        GenerationQuotaText(quota: _quota, requested: widget.questionCount),
         const SizedBox(height: 16),
         TextField(
           controller: widget.focusController,
@@ -199,7 +221,12 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: _hasNotes && !_tooLarge ? widget.onGenerate : null,
+              onPressed:
+                  _hasNotes &&
+                      !_tooLarge &&
+                      (_quota?.allows(widget.questionCount) ?? true)
+                  ? widget.onGenerate
+                  : null,
               icon: const Icon(Icons.auto_awesome),
               label: Text(
                 widget.generatedCount > 0

@@ -216,6 +216,40 @@ func TestGenerationQuota(t *testing.T) {
 	}
 }
 
+func TestGenerationQuotaEndpoint(t *testing.T) {
+	api := newTestAPI(t, func(c *config.Config) { c.Generation.DailyQuestionQuota = 10 })
+	alice := api.createUser("alice_user", true)
+	plain := api.createUser("plain_user", false)
+
+	quota := alice.do(http.MethodGet, "/api/v1/generations/quota", nil).expect(http.StatusOK).json()
+	if quota["unlimited"] != false || quota["limit"] != 10.0 || quota["used"] != 0.0 || quota["remaining"] != 10.0 {
+		t.Errorf("unexpected fresh quota: %v", quota)
+	}
+	if _, ok := quota["next_available_at"]; ok {
+		t.Errorf("nothing used, so nothing frees up: %v", quota)
+	}
+
+	api.generator().fails("down")
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 8)))
+	before := time.Now()
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 6)))
+
+	quota = alice.do(http.MethodGet, "/api/v1/generations/quota", nil).expect(http.StatusOK).json()
+	if quota["used"] != 6.0 || quota["remaining"] != 4.0 {
+		t.Errorf("failed Generations must not count: %v", quota)
+	}
+	next, err := time.Parse(time.RFC3339, quota["next_available_at"].(string))
+	if err != nil || next.Before(before.Add(24*time.Hour-time.Minute)) || next.After(time.Now().Add(24*time.Hour+time.Minute)) {
+		t.Errorf("next_available_at should be 24h after the oldest counted Generation: %v (%v)", quota["next_available_at"], err)
+	}
+
+	admin := api.admin().do(http.MethodGet, "/api/v1/generations/quota", nil).expect(http.StatusOK).json()
+	if admin["unlimited"] != true {
+		t.Errorf("admins are unlimited: %v", admin)
+	}
+	plain.do(http.MethodGet, "/api/v1/generations/quota", nil).expectError(http.StatusForbidden, "GENERATION_NOT_ALLOWED")
+}
+
 func TestSavingGeneratedDraftKeepsStudyNotes(t *testing.T) {
 	api := newTestAPI(t)
 	alice := api.createUser("alice_user", true)
@@ -351,12 +385,21 @@ func TestOldGenerationsAreDeleted(t *testing.T) {
 	oldID := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
 	recentID := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
 
-	api.db.Exec("UPDATE generations SET created_at = ? WHERE id = ?", time.Now().Add(-8*24*time.Hour), oldID)
+	discardedID := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
+	alice.do(http.MethodDelete, fmt.Sprintf("/api/v1/generations/%v", discardedID), nil).expect(http.StatusNoContent)
+
+	api.db.Exec("UPDATE generations SET created_at = ? WHERE id IN ?", time.Now().Add(-8*24*time.Hour), []any{oldID, discardedID})
 
 	api.restart(newFakeGenerator())
 	alice = api.login("alice_user")
 	alice.do(http.MethodGet, fmt.Sprintf("/api/v1/generations/%v", oldID), nil).expectError(http.StatusNotFound, "GENERATION_NOT_FOUND")
 	getGeneration(t, alice, recentID)
+
+	var left int64
+	api.db.Unscoped().Model(&models.Generation{}).Where("id IN ?", []any{oldID, discardedID}).Count(&left)
+	if left != 0 {
+		t.Errorf("old Generations, discarded ones included, must be deleted for good, %d left", left)
+	}
 }
 
 func TestResumeAndDiscard(t *testing.T) {
@@ -391,6 +434,29 @@ func TestResumeAndDiscard(t *testing.T) {
 	}
 }
 
+func TestDiscardingKeepsQuotaUsedAndClearsNotes(t *testing.T) {
+	api := newTestAPI(t, func(c *config.Config) { c.Generation.DailyQuestionQuota = 10 })
+	alice := api.createUser("alice_user", true)
+
+	id := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 8)))["id"]
+	alice.do(http.MethodDelete, fmt.Sprintf("/api/v1/generations/%v", id), nil).expect(http.StatusNoContent)
+	alice.do(http.MethodGet, fmt.Sprintf("/api/v1/generations/%v", id), nil).expectError(http.StatusNotFound, "GENERATION_NOT_FOUND")
+
+	quota := alice.do(http.MethodGet, "/api/v1/generations/quota", nil).expect(http.StatusOK).json()
+	if quota["remaining"] != 2.0 {
+		t.Errorf("discarded questions must still count: %v", quota)
+	}
+	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 3)).expectError(http.StatusTooManyRequests, "GENERATION_QUOTA_EXCEEDED")
+
+	var gen models.Generation
+	if err := api.db.Unscoped().First(&gen, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if gen.StudyNotes != "" || gen.Draft != "" {
+		t.Errorf("discarding must clear the Study Notes and Draft")
+	}
+}
+
 func TestPendingGenerationCannotBeDiscarded(t *testing.T) {
 	api := newTestAPI(t)
 	api.restart(blockingGenerator())
@@ -412,5 +478,21 @@ func TestNewGenerationDraftKeepsDetailsForResume(t *testing.T) {
 	draft := g["draft"].(map[string]any)
 	if draft["title"] != "Networking" || draft["description"] != "Layers" || draft["type"] != "exam" {
 		t.Errorf("draft should keep the Details for Resume: %v", draft)
+	}
+}
+
+func TestDeletingAccountRemovesDiscardedGenerations(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	id := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))["id"]
+	alice.do(http.MethodDelete, fmt.Sprintf("/api/v1/generations/%v", id), nil).expect(http.StatusNoContent)
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))
+
+	alice.do(http.MethodPost, "/api/v1/users/me/deletion", map[string]any{"password": testPassword}).expect(http.StatusOK)
+
+	var left int64
+	api.db.Unscoped().Model(&models.Generation{}).Count(&left)
+	if left != 0 {
+		t.Errorf("deleting the account must delete all its Generations for good, %d left", left)
 	}
 }

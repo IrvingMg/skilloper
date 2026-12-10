@@ -901,6 +901,22 @@ class ApiService {
     }
   }
 
+  Future<GenerationQuota> getGenerationQuota() async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse('$baseUrl${ApiEndpoints.generationQuota}'),
+      );
+      _handleHttpResponse(response, 'load generation quota');
+      return GenerationQuota.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load generation quota');
+    }
+  }
+
   /// Starts a Generation; see `POST /generations` for the body forms.
   Future<Generation> startGeneration(Map<String, dynamic> body) async {
     try {

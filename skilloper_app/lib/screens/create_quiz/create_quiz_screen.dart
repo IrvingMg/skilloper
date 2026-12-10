@@ -187,7 +187,14 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   }
 
   Future<void> _generateMore() async {
-    final request = await showGenerateMoreDialog(context);
+    GenerationQuota? quota;
+    try {
+      quota = await _apiService.getGenerationQuota();
+    } on Exception {
+      // The server still enforces the quota when generating.
+    }
+    if (!mounted) return;
+    final request = await showGenerateMoreDialog(context, quota: quota);
     if (request == null || !mounted) return;
     final generation = await runGenerationWithProgress(context, {
       'quiz_id': _draft.id,

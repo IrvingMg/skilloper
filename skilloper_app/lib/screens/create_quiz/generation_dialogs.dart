@@ -10,6 +10,7 @@ import '../../theme/app_colors.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/slider_number_field.dart';
+import 'generation_quota_text.dart';
 
 class GenerateMoreRequest {
   final int count;
@@ -19,7 +20,10 @@ class GenerateMoreRequest {
 }
 
 /// Asks how many questions to add and an optional focus.
-Future<GenerateMoreRequest?> showGenerateMoreDialog(BuildContext context) {
+Future<GenerateMoreRequest?> showGenerateMoreDialog(
+  BuildContext context, {
+  GenerationQuota? quota,
+}) {
   var count = 5;
   final focus = TextEditingController();
   return showDialog<GenerateMoreRequest>(
@@ -44,6 +48,7 @@ Future<GenerateMoreRequest?> showGenerateMoreDialog(BuildContext context) {
               max: GenerationLimits.maxQuestions,
               onChanged: (v) => setState(() => count = v),
             ),
+            GenerationQuotaText(quota: quota, requested: count),
             const SizedBox(height: 16),
             TextField(
               controller: focus,
@@ -62,10 +67,12 @@ Future<GenerateMoreRequest?> showGenerateMoreDialog(BuildContext context) {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(
-              context,
-              GenerateMoreRequest(count, focus.text.trim()),
-            ),
+            onPressed: (quota?.allows(count) ?? true)
+                ? () => Navigator.pop(
+                    context,
+                    GenerateMoreRequest(count, focus.text.trim()),
+                  )
+                : null,
             child: const Text('Generate'),
           ),
         ],

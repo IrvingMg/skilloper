@@ -114,6 +114,7 @@ Non-admins get `403` with code `ADMIN_REQUIRED`.
 |--------|----------|-------------|
 | `POST` | `/generations` | Start a Generation (returns `202`, runs in the background) |
 | `GET` | `/generations` | List your Generations, most recent first (filters: `kind`, `status`, `saved`) |
+| `GET` | `/generations/quota` | How many questions you can still generate in the last 24 hours |
 | `GET` | `/generations/{id}` | Get a Generation's status and, once completed, its Draft |
 | `DELETE` | `/generations/{id}` | Discard a finished Generation |
 
@@ -533,7 +534,7 @@ Poll `GET /generations/12`:
 - `dropped_count`: generated questions that failed validation and were removed. If none are valid, the Generation fails.
 - `images_stripped`: Markdown/HTML images and base64 data URIs were removed from the Study Notes; only text is used.
 
-Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=completed&saved=false` (the list omits drafts; fetch one by ID) and discard one with `DELETE /generations/{id}` (refused with `GENERATION_PENDING` while running).
+Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=completed&saved=false` (the list omits drafts; fetch one by ID) and discard one with `DELETE /generations/{id}` (refused with `GENERATION_PENDING` while running). Discarding clears the Study Notes and Draft and hides the Generation, but its questions still count against the daily quota.
 
 **Rules checked on create:**
 
@@ -550,6 +551,20 @@ Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=
 | `QUIZ_HAS_NO_STUDY_NOTES` | 400 | The quiz was built by hand or imported |
 
 Generations interrupted by a server restart are marked failed at startup. Generations older than 7 days are deleted.
+
+### Get Generation Quota
+```bash
+curl http://localhost:8080/api/v1/generations/quota \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+```json
+{"unlimited": false, "limit": 100, "used": 40, "remaining": 60, "next_available_at": "2026-12-11T09:30:00Z"}
+```
+
+- The quota is a rolling 24-hour window over non-failed Generations, saved or not, discarded ones included. `next_available_at` is when the oldest counted Generation leaves the window, freeing its questions; it is omitted when nothing is used.
+- Admins get `{"unlimited": true}` with no other fields.
+- Refused with `GENERATION_DISABLED` or `GENERATION_NOT_ALLOWED`, like `POST /generations`.
 
 ### Delete Quiz
 ```bash

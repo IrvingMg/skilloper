@@ -200,4 +200,18 @@ void main() {
       );
     });
   });
+
+  group('formatUpcomingTime', () {
+    test('says tomorrow for a time on the next day', () {
+      final now = DateTime.now();
+      final tomorrow = DateTime(now.year, now.month, now.day + 1, 9, 5);
+      expect(formatUpcomingTime(tomorrow), 'tomorrow at 09:05');
+    });
+
+    test('omits the day for a time later today', () {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day, 23, 59);
+      expect(formatUpcomingTime(today), 'at 23:59');
+    });
+  });
 }

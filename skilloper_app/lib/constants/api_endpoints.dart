@@ -12,6 +12,7 @@ class ApiEndpoints {
 
   // Generation endpoints
   static const String generations = '/generations';
+  static const String generationQuota = '/generations/quota';
   static String generation(int id) => '/generations/$id';
 
   // Collection endpoints

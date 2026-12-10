@@ -66,6 +66,16 @@ func (h *GenerationHandler) ListGenerations(c *gin.Context) {
 	c.JSON(http.StatusOK, gens)
 }
 
+// GetQuota handles GET /generations/quota
+func (h *GenerationHandler) GetQuota(c *gin.Context) {
+	quota, err := h.service.Quota(middleware.GetUserID(c))
+	if err != nil {
+		h.errH.Handle(c, err, "get_generation_quota")
+		return
+	}
+	c.JSON(http.StatusOK, quota)
+}
+
 // DeleteGeneration handles DELETE /generations/:id
 func (h *GenerationHandler) DeleteGeneration(c *gin.Context) {
 	id, ok := h.parseID(c)

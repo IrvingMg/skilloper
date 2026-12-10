@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 const (
 	GenerationKindNew        = "new"
@@ -34,6 +38,8 @@ type Generation struct {
 	Model     string
 	CreatedAt time.Time `gorm:"index"`
 	UpdatedAt time.Time
+	// DeletedAt marks a discarded Generation, kept until cleanup so it still counts against the quota.
+	DeletedAt gorm.DeletedAt `gorm:"index"`
 }
 
 type CreateGenerationRequest struct {
@@ -63,6 +69,16 @@ type GenerationResponse struct {
 	ImagesStripped bool               `json:"images_stripped"`
 	Saved          bool               `json:"saved"`
 	CreatedAt      time.Time          `json:"created_at"`
+}
+
+// GenerationQuotaResponse is the caller's daily question quota; admins are unlimited.
+type GenerationQuotaResponse struct {
+	Unlimited bool `json:"unlimited"`
+	Limit     *int `json:"limit,omitempty"`
+	Used      *int `json:"used,omitempty"`
+	Remaining *int `json:"remaining,omitempty"`
+	// NextAvailableAt is when the oldest counted Generation leaves the 24-hour window.
+	NextAvailableAt *time.Time `json:"next_available_at,omitempty"`
 }
 
 type GenerationFilter struct {
