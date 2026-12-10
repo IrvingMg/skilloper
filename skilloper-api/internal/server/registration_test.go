@@ -60,8 +60,9 @@ func createInvite(t *testing.T, admin *client, plan string) map[string]any {
 
 func pendingInviteIDs(t *testing.T, admin *client) []any {
 	t.Helper()
-	var ids []any
-	for _, inv := range admin.do(http.MethodGet, "/api/v1/invites", nil).expect(http.StatusOK).list() {
+	invites := admin.do(http.MethodGet, "/api/v1/invites", nil).expect(http.StatusOK).list()
+	ids := make([]any, 0, len(invites))
+	for _, inv := range invites {
 		ids = append(ids, inv.(map[string]any)["id"])
 	}
 	return ids

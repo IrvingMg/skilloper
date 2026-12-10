@@ -68,6 +68,12 @@ type Config struct {
 	// RegistrationMode is whether signup needs an Invite, is open to anyone or is closed.
 	RegistrationMode string
 	InviteExpiry     time.Duration
+	// TrustedProxies are the proxies whose client-IP headers are believed; none by default.
+	TrustedProxies []string
+	// ClientIPHeader replaces X-Forwarded-For / X-Real-IP as the header read from trusted proxies.
+	ClientIPHeader string
+	// LoginMaxFailures is how many failed password checks an IP may make for one username in 15 minutes.
+	LoginMaxFailures int
 }
 
 const (
@@ -108,11 +114,9 @@ func (c *Config) StaticServing() bool {
 }
 
 type RateLimitConfig struct {
-	Enabled          bool
-	GracefulFallback bool // If true, disable rate limiting when Redis is unavailable instead of failing
-	LoginRate        string
-	RegisterRate     string
-	APIRate          string
+	LoginRate    string
+	RegisterRate string
+	APIRate      string
 }
 
 type RedisConfig struct {
@@ -171,6 +175,9 @@ func Load() *Config {
 		Generation:         parseGenerationConfig(),
 		RegistrationMode:   getEnv("REGISTRATION_MODE", RegistrationInvite),
 		InviteExpiry:       parseInviteExpiry(),
+		TrustedProxies:     parseList(getEnv("TRUSTED_PROXIES", "")),
+		ClientIPHeader:     getEnv("CLIENT_IP_HEADER", ""),
+		LoginMaxFailures:   getEnvInt("LOGIN_MAX_FAILURES", 5),
 	}
 
 	if cfg.DBDriver != DBDriverSQLite && cfg.DBDriver != DBDriverPostgres {
@@ -184,6 +191,14 @@ func Load() *Config {
 	}
 	if cfg.StaticMode == StaticModeDir && cfg.StaticDir == "" {
 		log.Fatal("STATIC_DIR is required when STATIC_MODE=dir")
+	}
+	for _, removed := range []string{"RATE_LIMIT_ENABLED", "RATE_LIMIT_GRACEFUL_FALLBACK"} {
+		if os.Getenv(removed) != "" {
+			log.Printf("%s was removed and is ignored: rate limiting is always on (in Redis when REDIS_URL is set, otherwise in memory)", removed)
+		}
+	}
+	if cfg.LoginMaxFailures < 1 {
+		log.Fatal("LOGIN_MAX_FAILURES must be at least 1")
 	}
 	switch cfg.RegistrationMode {
 	case RegistrationInvite, RegistrationOpen, RegistrationClosed:
@@ -242,6 +257,17 @@ func parseRefreshTokenExpiry() time.Duration {
 		hours = 168
 	}
 	return time.Duration(hours) * time.Hour
+}
+
+// parseList splits a comma-separated value, dropping blanks.
+func parseList(value string) []string {
+	var items []string
+	for item := range strings.SplitSeq(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
 }
 
 func parseInviteExpiry() time.Duration {
@@ -315,11 +341,9 @@ func getEnvBool(key string, defaultValue bool) bool {
 // parseRateLimitConfig parses rate limiting configuration
 func parseRateLimitConfig() RateLimitConfig {
 	return RateLimitConfig{
-		Enabled:          getEnvBool("RATE_LIMIT_ENABLED", false),
-		GracefulFallback: getEnvBool("RATE_LIMIT_GRACEFUL_FALLBACK", true),
-		LoginRate:        getEnv("RATE_LIMIT_LOGIN", "5-M"),
-		RegisterRate:     getEnv("RATE_LIMIT_REGISTER", "3-M"),
-		APIRate:          getEnv("RATE_LIMIT_API", "120-M"),
+		LoginRate:    getEnv("RATE_LIMIT_LOGIN", "5-M"),
+		RegisterRate: getEnv("RATE_LIMIT_REGISTER", "3-M"),
+		APIRate:      getEnv("RATE_LIMIT_API", "120-M"),
 	}
 }
 

@@ -51,6 +51,12 @@ func testConfig(dbPath string) *config.Config {
 		AllowedOrigins:     []string{"http://localhost:3001"},
 		AllowedMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
 		AllowedHeaders:     []string{"Content-Type", "Authorization"},
+		RateLimit: config.RateLimitConfig{
+			LoginRate:    "1000-M",
+			RegisterRate: "1000-M",
+			APIRate:      "10000-M",
+		},
+		LoginMaxFailures: 5,
 		Generation: config.GenerationConfig{
 			Enabled:            true,
 			Provider:           config.ProviderOpenAI,
@@ -156,6 +162,8 @@ func (a *testAPI) login(username string) *client {
 type client struct {
 	api   *testAPI
 	token string
+	// ip is sent as the client IP in the forwarded-for header (or CLIENT_IP_HEADER), for tests that trust a proxy.
+	ip string
 }
 
 type response struct {
@@ -199,6 +207,13 @@ func (c *client) upload(path, filename string, content []byte) *response {
 func (c *client) send(req *http.Request) *response {
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if c.ip != "" {
+		header := c.api.cfg.ClientIPHeader
+		if header == "" {
+			header = "X-Forwarded-For"
+		}
+		req.Header.Set(header, c.ip)
 	}
 	rec := httptest.NewRecorder()
 	c.api.srv.router.ServeHTTP(rec, req)

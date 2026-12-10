@@ -64,15 +64,31 @@ Before setting `REGISTRATION_MODE=open`, add a human check (for example Cloudfla
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `RATE_LIMIT_ENABLED` | `false` | Enable rate limiting (requires Redis) |
-| `RATE_LIMIT_GRACEFUL_FALLBACK` | `true` | Turn rate limiting off instead of failing when Redis is unavailable |
+Rate limiting is always on. With `REDIS_URL` set, limits are kept in Redis and the server refuses to start if Redis can't be reached. Without it they are kept in memory, which is per instance: the server logs a warning, and hosts that run several instances need Redis.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
 | `RATE_LIMIT_LOGIN` | `5-M` | Login and token refresh limit per IP and username |
 | `RATE_LIMIT_REGISTER` | `3-M` | Register limit per IP and username |
 | `RATE_LIMIT_API` | `120-M` | Limit per authenticated user |
-| `REDIS_URL` | - | Redis URL (required when rate limiting is enabled) |
+| `LOGIN_MAX_FAILURES` | `5` | Failed password checks an IP may make for one username in 15 minutes. After that, that IP's attempts for that username are refused (`TOO_MANY_FAILED_LOGINS`) until the window passes; a successful login clears the count. Changing password, clearing history and deleting the account count too. Accounts are never locked |
+| `REDIS_URL` | - | Redis URL. Without it, limits are kept in memory |
 | `REDIS_KEY_PREFIX` | `skilloper` | Prefix for rate limit keys |
 
 **Format:** `count-period`, for example `5-M` = 5 per minute. Periods: `S` (second), `M` (minute), `H` (hour), `D` (day). Login and register also get IP-only limits of 3x these values.
+
+`RATE_LIMIT_ENABLED` and `RATE_LIMIT_GRACEFUL_FALLBACK` were removed; the server ignores them with a warning.
+
+### Client IP Behind a Proxy
+
+Rate limits and failed logins are counted per client IP. By default that is the address of the direct connection and forwarded headers are ignored, so behind a proxy every visitor would share the proxy's IP.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `TRUSTED_PROXIES` | - | Comma-separated IPs or CIDR ranges of the proxies whose client-IP headers are believed |
+| `CLIENT_IP_HEADER` | - | Header to read the client IP from, for example `X-Real-IP`. By default `X-Forwarded-For`, then `X-Real-IP` |
+
+Before relying on these on a real host, deploy, log the incoming headers and connection address, and send a forged `X-Forwarded-For` to see whether the host replaces it or appends to it.
 
 ### Quiz Generation
 
@@ -128,7 +144,7 @@ go test -tags noembed -cover ./...
 go test -run TestQuizService ./internal/services/
 ```
 
-### Production example: PostgreSQL, rate limiting and TLS
+### Production example: PostgreSQL, Redis and TLS
 
 ```bash
 APP_ENV=production \
@@ -137,7 +153,6 @@ DATABASE_URL="postgres://user:pass@host:5432/skilloper?sslmode=require" \
 JWT_SECRET="your-production-secret-at-least-32-chars" \
 ADMIN_USERNAME="admin_user" \
 ADMIN_PASSWORD="SecurePass123!" \
-RATE_LIMIT_ENABLED=true \
 REDIS_URL="redis://localhost:6379" \
 TLS_CERT_FILE="/etc/letsencrypt/live/example.com/fullchain.pem" \
 TLS_KEY_FILE="/etc/letsencrypt/live/example.com/privkey.pem" \

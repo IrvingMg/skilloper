@@ -78,8 +78,12 @@ func New(cfg *config.Config, db *gorm.DB, log *zap.Logger) *Server {
 	}
 
 	router := gin.New()
-	if err := router.SetTrustedProxies(nil); err != nil {
-		log.Fatal("Failed to set trusted proxies", zap.Error(err))
+	// With no trusted proxies the client IP is the direct connection's, and forwarded headers are ignored.
+	if err := router.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		log.Fatal("Invalid TRUSTED_PROXIES", zap.Error(err))
+	}
+	if cfg.ClientIPHeader != "" {
+		router.RemoteIPHeaders = []string{cfg.ClientIPHeader}
 	}
 
 	return &Server{
@@ -127,7 +131,7 @@ func (s *Server) setupMiddleware() {
 }
 
 func (s *Server) setupRateLimiters() error {
-	rateLimiters, err := middleware.NewRateLimiters(s.config.RateLimit, s.config.Redis, s.log)
+	rateLimiters, err := middleware.NewRateLimiters(s.config.RateLimit, s.config.Redis, s.config.LoginMaxFailures, s.log)
 	if err != nil {
 		return err
 	}
@@ -138,7 +142,7 @@ func (s *Server) setupRateLimiters() error {
 func (s *Server) setupServices() {
 	s.log.Info("Setting up services and handlers")
 
-	s.authService = services.NewAuthService(s.db, s.config.JWTSecret, s.config.JWTExpiry, s.config.RefreshTokenExpiry, s.config.RegistrationMode, s.log)
+	s.authService = services.NewAuthService(s.db, s.config.JWTSecret, s.config.JWTExpiry, s.config.RefreshTokenExpiry, s.config.RegistrationMode, s.rateLimiters.LoginFailures, s.log)
 	collectionService := services.NewCollectionService(s.db, s.log)
 	quizService := services.NewQuizService(s.db, s.log, collectionService)
 	attemptService := services.NewAttemptService(s.db, s.log)

@@ -48,8 +48,8 @@ func (h *ErrorHandler) handleAppError(c *gin.Context, appErr *apperrors.AppError
 	case "GENERATION_DISABLED":
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": appErr.Message, "code": appErr.Code})
 		return
-	case "ACCOUNT_LOCKED":
-		h.log.Warn("Account locked", zap.String("operation", operation), zap.Error(appErr))
+	case "TOO_MANY_FAILED_LOGINS":
+		h.log.Warn("Login blocked after failed attempts", zap.String("operation", operation))
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": appErr.Message, "code": appErr.Code})
 		return
 	}

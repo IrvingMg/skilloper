@@ -13,16 +13,9 @@ type User struct {
 	PasswordHash        string     `json:"-" gorm:"not null;size:60"` // bcrypt hash is always 60 chars
 	IsAdmin             bool       `json:"is_admin" gorm:"default:false"`
 	Plan                string     `json:"plan" gorm:"not null;default:'free';size:10"`
-	FailedAttempts      int        `json:"-" gorm:"default:0"`
-	LockedUntil         *time.Time `json:"-"`
 	TokensInvalidatedAt *time.Time `json:"-" gorm:"index"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
-}
-
-// IsLocked returns true if the user account is currently locked
-func (u *User) IsLocked() bool {
-	return u.LockedUntil != nil && time.Now().Before(*u.LockedUntil)
 }
 
 // TokenBlacklist stores invalidated tokens for logout
@@ -105,10 +98,6 @@ const (
 	MaxUsernameLength = 30
 	MinPasswordLength = 8
 	MaxPasswordLength = 72
-
-	// Account lockout settings
-	MaxFailedAttempts = 5
-	LockoutDuration   = 15 * time.Minute
 
 	// Password hashing - OWASP recommends cost 13+ for new systems
 	BcryptCost = 13

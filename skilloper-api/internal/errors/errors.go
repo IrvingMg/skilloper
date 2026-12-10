@@ -325,10 +325,10 @@ var (
 		Message: "password must contain at least one uppercase letter, one lowercase letter, and one digit",
 	}
 
-	ErrAccountLocked = &AppError{
+	ErrTooManyFailedLogins = &AppError{
 		Type:    ErrTypeAuthentication,
-		Code:    "ACCOUNT_LOCKED",
-		Message: "account is temporarily locked due to too many failed login attempts",
+		Code:    "TOO_MANY_FAILED_LOGINS",
+		Message: "too many failed logins for this username from your network; try again in 15 minutes",
 	}
 
 	ErrAdminSelfDeletion = &AppError{

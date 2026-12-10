@@ -73,7 +73,8 @@ Key patterns:
 - Correct answers never sent to client during quiz play
 - Server validates all answers (prevents score tampering)
 - Frontend shuffles option display order; backend selects alternative wordings and swaps in extra wrong answers (right answers keep their index)
-- Rate limiting with dual-layer protection (IP-only + IP:username)
+- Rate limiting with dual-layer protection (IP-only + IP:username), always on (Redis or memory)
+- Failed logins block only that IP for that username, never the account
 
 ## Code Style
 
@@ -97,7 +98,8 @@ Key optional variables:
 - `DB_DRIVER` - `sqlite` (default) or `postgres`
 - `DATABASE_URL` - PostgreSQL connection URL (required when DB_DRIVER=postgres)
 - `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` - PostgreSQL connection pool settings
-- `RATE_LIMIT_ENABLED` - Enable rate limiting (requires Redis)
+- `REDIS_URL` - Keep rate limits in Redis (otherwise in memory; rate limiting is always on)
+- `REGISTRATION_MODE` - `invite` (default), `open` or `closed`
 - `GENERATION_ENABLED` - Enable quiz generation from Study Notes
 - `GENERATION_PROVIDER` - `anthropic` (default) or `openai`; `GENERATION_API_KEY` and optional `GENERATION_MODEL` apply to whichever is chosen
 

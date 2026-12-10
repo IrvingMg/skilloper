@@ -54,16 +54,25 @@ type AuthService struct {
 	jwtExpiry          time.Duration
 	refreshTokenExpiry time.Duration
 	registrationMode   string
+	loginFailures      LoginFailures
 	log                *zap.Logger
 }
 
-func NewAuthService(db *gorm.DB, jwtSecret string, jwtExpiry, refreshTokenExpiry time.Duration, registrationMode string, log *zap.Logger) *AuthService {
+// LoginFailures counts failed password checks per client IP and username.
+type LoginFailures interface {
+	Blocked(ip, username string) (bool, error)
+	Record(ip, username string) error
+	Clear(ip, username string) error
+}
+
+func NewAuthService(db *gorm.DB, jwtSecret string, jwtExpiry, refreshTokenExpiry time.Duration, registrationMode string, loginFailures LoginFailures, log *zap.Logger) *AuthService {
 	return &AuthService{
 		db:                 db,
 		jwtSecret:          []byte(jwtSecret),
 		jwtExpiry:          jwtExpiry,
 		refreshTokenExpiry: refreshTokenExpiry,
 		registrationMode:   registrationMode,
+		loginFailures:      loginFailures,
 		log:                log,
 	}
 }
@@ -150,18 +159,14 @@ func (s *AuthService) Register(req models.RegisterRequest) (*models.LoginRespons
 	}, nil
 }
 
-func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, error) {
+func (s *AuthService) Login(req models.LoginRequest, clientIP string) (*models.LoginResponse, error) {
 	normalizedUsername := models.NormalizeUsername(req.Username)
+	if err := s.checkNotBlocked(clientIP, normalizedUsername); err != nil {
+		return nil, err
+	}
 
 	var user models.User
 	result := s.db.Where("username = ?", normalizedUsername).First(&user)
-
-	if result.Error == nil && user.LockedUntil != nil && time.Now().Before(*user.LockedUntil) {
-		s.log.Warn("Login attempt on locked account",
-			zap.Uint("user_id", user.ID),
-			zap.Time("locked_until", *user.LockedUntil))
-		return nil, apperrors.ErrAccountLocked
-	}
 
 	hashToCompare := dummyHash
 	if result.Error == nil {
@@ -172,22 +177,11 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 		if result.Error != nil && !errors.Is(result.Error, gorm.ErrRecordNotFound) {
 			return nil, apperrors.NewDatabaseError("USER_LOOKUP_FAILED", "Failed to lookup user", result.Error)
 		}
-
-		if result.Error == nil {
-			s.recordFailedAttempt(&user)
-		}
-
+		s.recordFailure(clientIP, normalizedUsername)
 		s.log.Warn("Login failed: invalid credentials")
-
 		return nil, apperrors.ErrInvalidCredentials
 	}
-
-	if user.FailedAttempts > 0 || user.LockedUntil != nil {
-		s.db.Model(&user).Updates(map[string]any{
-			"failed_attempts": 0,
-			"locked_until":    nil,
-		})
-	}
+	s.clearFailures(clientIP, normalizedUsername)
 
 	token, err := s.generateToken(user)
 	if err != nil {
@@ -212,35 +206,28 @@ func (s *AuthService) Login(req models.LoginRequest) (*models.LoginResponse, err
 	}, nil
 }
 
-// recordFailedAttempt fails silently (logs errors but doesn't return them) so database
-// issues don't break the login flow. The security feature degrades gracefully.
-func (s *AuthService) recordFailedAttempt(user *models.User) {
-	if err := s.db.Model(user).Update("failed_attempts", gorm.Expr("failed_attempts + 1")).Error; err != nil {
-		s.log.Warn("Failed to increment failed attempts counter",
-			zap.Uint("user_id", user.ID),
-			zap.Error(err))
-		return
+// checkNotBlocked refuses a password check, before any hashing, once the IP has failed too often for the username.
+func (s *AuthService) checkNotBlocked(clientIP, username string) error {
+	blocked, err := s.loginFailures.Blocked(clientIP, username)
+	if err != nil {
+		return apperrors.NewInternalError("LOGIN_FAILURES_UNAVAILABLE", "Failed to check failed logins", err)
 	}
-
-	if err := s.db.First(user, user.ID).Error; err != nil {
-		s.log.Warn("Failed to refresh user after incrementing failed attempts",
-			zap.Uint("user_id", user.ID),
-			zap.Error(err))
-		return
+	if blocked {
+		return apperrors.ErrTooManyFailedLogins
 	}
+	return nil
+}
 
-	if user.FailedAttempts >= models.MaxFailedAttempts {
-		lockUntil := time.Now().Add(models.LockoutDuration)
-		if err := s.db.Model(user).Update("locked_until", lockUntil).Error; err != nil {
-			s.log.Warn("Failed to lock account",
-				zap.Uint("user_id", user.ID),
-				zap.Error(err))
-			return
-		}
-		s.log.Warn("Account locked due to too many failed attempts",
-			zap.Uint("user_id", user.ID),
-			zap.Int("failed_attempts", user.FailedAttempts),
-			zap.Time("locked_until", lockUntil))
+// recordFailure and clearFailures log store errors instead of failing the request.
+func (s *AuthService) recordFailure(clientIP, username string) {
+	if err := s.loginFailures.Record(clientIP, username); err != nil {
+		s.log.Warn("Failed to record failed login", zap.Error(err))
+	}
+}
+
+func (s *AuthService) clearFailures(clientIP, username string) {
+	if err := s.loginFailures.Clear(clientIP, username); err != nil {
+		s.log.Warn("Failed to clear failed logins", zap.Error(err))
 	}
 }
 
@@ -425,7 +412,8 @@ func (s *AuthService) validatePassword(password string) error {
 	return nil
 }
 
-func (s *AuthService) getUserAndVerifyPassword(userID uint, password string, operation string) (*models.User, error) {
+// getUserAndVerifyPassword re-checks the password for sensitive actions, sharing the failed-login count with Login.
+func (s *AuthService) getUserAndVerifyPassword(userID uint, password, clientIP, operation string) (*models.User, error) {
 	var user models.User
 	if err := s.db.First(&user, userID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -433,29 +421,21 @@ func (s *AuthService) getUserAndVerifyPassword(userID uint, password string, ope
 		}
 		return nil, apperrors.NewDatabaseError("USER_LOOKUP_FAILED", "Failed to lookup user", err)
 	}
-
-	if user.LockedUntil != nil && time.Now().Before(*user.LockedUntil) {
-		s.log.Debug("Account locked", zap.String("operation", operation))
-		return nil, apperrors.ErrAccountLocked
+	if err := s.checkNotBlocked(clientIP, user.Username); err != nil {
+		return nil, err
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
-		s.recordFailedAttempt(&user)
+		s.recordFailure(clientIP, user.Username)
 		s.log.Debug("Invalid password", zap.String("operation", operation))
 		return nil, apperrors.ErrInvalidCredentials
 	}
-
-	if user.FailedAttempts > 0 || user.LockedUntil != nil {
-		s.db.Model(&user).Updates(map[string]any{
-			"failed_attempts": 0,
-			"locked_until":    nil,
-		})
-	}
+	s.clearFailures(clientIP, user.Username)
 
 	return &user, nil
 }
 
-func (s *AuthService) UpdatePassword(userID uint, req models.UpdatePasswordRequest) (string, error) {
+func (s *AuthService) UpdatePassword(userID uint, req models.UpdatePasswordRequest, clientIP string) (string, error) {
 	if err := s.validatePassword(req.NewPassword); err != nil {
 		return "", err
 	}
@@ -464,7 +444,7 @@ func (s *AuthService) UpdatePassword(userID uint, req models.UpdatePasswordReque
 		return "", apperrors.ErrSamePassword
 	}
 
-	user, err := s.getUserAndVerifyPassword(userID, req.CurrentPassword, "Password update failed")
+	user, err := s.getUserAndVerifyPassword(userID, req.CurrentPassword, clientIP, "Password update failed")
 	if err != nil {
 		return "", err
 	}
@@ -493,8 +473,8 @@ func (s *AuthService) UpdatePassword(userID uint, req models.UpdatePasswordReque
 	return token, nil
 }
 
-func (s *AuthService) ResetUserHistory(userID uint, password string) (int64, error) {
-	_, err := s.getUserAndVerifyPassword(userID, password, "Reset history failed")
+func (s *AuthService) ResetUserHistory(userID uint, password, clientIP string) (int64, error) {
+	_, err := s.getUserAndVerifyPassword(userID, password, clientIP, "Reset history failed")
 	if err != nil {
 		return 0, err
 	}
@@ -528,8 +508,8 @@ func (s *AuthService) ResetUserHistory(userID uint, password string) (int64, err
 	return deletedCount, nil
 }
 
-func (s *AuthService) DeleteAccount(userID uint, password string) error {
-	user, err := s.getUserAndVerifyPassword(userID, password, "Account deletion failed")
+func (s *AuthService) DeleteAccount(userID uint, password, clientIP string) error {
+	user, err := s.getUserAndVerifyPassword(userID, password, clientIP, "Account deletion failed")
 	if err != nil {
 		return err
 	}

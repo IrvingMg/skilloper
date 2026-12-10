@@ -7,8 +7,8 @@ String friendlyAuthError(AuthException e) {
     // Login errors
     case 'INVALID_CREDENTIALS':
       return 'Incorrect username or password. Please try again.';
-    case 'ACCOUNT_LOCKED':
-      return 'Account temporarily locked. Please try again later.';
+    case 'TOO_MANY_FAILED_LOGINS':
+      return 'Too many failed attempts. Please try again in 15 minutes.';
     case 'UNAUTHORIZED':
       return 'Please log in to continue.';
 

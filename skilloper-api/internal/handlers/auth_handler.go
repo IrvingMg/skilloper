@@ -60,7 +60,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	response, err := h.service.Login(req)
+	response, err := h.service.Login(req, c.ClientIP())
 	if err != nil {
 		h.errH.Handle(c, err, "login_user")
 		return
@@ -153,7 +153,7 @@ func (h *AuthHandler) UpdatePassword(c *gin.Context) {
 		return
 	}
 
-	token, err := h.service.UpdatePassword(userID, req)
+	token, err := h.service.UpdatePassword(userID, req, c.ClientIP())
 	if err != nil {
 		h.errH.Handle(c, err, "update_password")
 		return
@@ -175,7 +175,7 @@ func (h *AuthHandler) ResetHistory(c *gin.Context) {
 		return
 	}
 
-	deletedCount, err := h.service.ResetUserHistory(userID, req.Password)
+	deletedCount, err := h.service.ResetUserHistory(userID, req.Password, c.ClientIP())
 	if err != nil {
 		h.errH.Handle(c, err, "reset_history")
 		return
@@ -197,7 +197,7 @@ func (h *AuthHandler) DeleteAccount(c *gin.Context) {
 		return
 	}
 
-	if err := h.service.DeleteAccount(userID, req.Password); err != nil {
+	if err := h.service.DeleteAccount(userID, req.Password, c.ClientIP()); err != nil {
 		h.errH.Handle(c, err, "delete_account")
 		return
 	}

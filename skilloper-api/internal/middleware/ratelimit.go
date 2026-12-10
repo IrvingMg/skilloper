@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/ulule/limiter/v3"
 	mgin "github.com/ulule/limiter/v3/drivers/middleware/gin"
+	"github.com/ulule/limiter/v3/drivers/store/memory"
 	sredis "github.com/ulule/limiter/v3/drivers/store/redis"
 	"go.uber.org/zap"
 
@@ -22,13 +23,16 @@ import (
 const (
 	redisConnectTimeout = 5 * time.Second
 	ipRateMultiplier    = 3 // IP-only limits are 3x the per-user limits
+	loginFailureWindow  = 15 * time.Minute
 )
 
 type RateLimiters struct {
-	Login       gin.HandlerFunc
-	Register    gin.HandlerFunc
-	API         gin.HandlerFunc
-	redisClient *redis.Client
+	Login    gin.HandlerFunc
+	Register gin.HandlerFunc
+	API      gin.HandlerFunc
+	// LoginFailures counts failed password checks in the same store.
+	LoginFailures *LoginFailures
+	redisClient   *redis.Client
 }
 
 func (r *RateLimiters) Close() {
@@ -37,84 +41,50 @@ func (r *RateLimiters) Close() {
 	}
 }
 
-func NewRateLimiters(cfg config.RateLimitConfig, redisCfg config.RedisConfig, log *zap.Logger) (*RateLimiters, error) {
-	noop := func(c *gin.Context) { c.Next() }
-
-	if !cfg.Enabled {
-		log.Info("Rate limiting disabled")
-		return &RateLimiters{Login: noop, Register: noop, API: noop}, nil
-	}
-
+// newStore keeps limits in Redis when REDIS_URL is set, refusing to start if it can't be reached,
+// and in memory otherwise.
+func newStore(redisCfg config.RedisConfig, log *zap.Logger) (limiter.Store, *redis.Client, error) {
+	storeOptions := limiter.StoreOptions{Prefix: redisCfg.KeyPrefix, CleanUpInterval: limiter.DefaultCleanUpInterval}
 	if redisCfg.URL == "" {
-		if cfg.GracefulFallback {
-			log.Warn("REDIS_URL not set, rate limiting disabled (graceful fallback)")
-			return &RateLimiters{Login: noop, Register: noop, API: noop}, nil
-		}
-		log.Error("REDIS_URL is required when RATE_LIMIT_ENABLED=true")
-		return nil, fmt.Errorf("REDIS_URL is required when RATE_LIMIT_ENABLED=true")
+		log.Warn("REDIS_URL not set: rate limits are kept in memory, per instance. Hosts that run several instances need Redis")
+		return memory.NewStoreWithOptions(storeOptions), nil, nil
 	}
 
 	opt, err := redis.ParseURL(redisCfg.URL)
 	if err != nil {
-		if cfg.GracefulFallback {
-			log.Warn("Failed to parse Redis URL, rate limiting disabled (graceful fallback)", zap.Error(err))
-			return &RateLimiters{Login: noop, Register: noop, API: noop}, nil
-		}
-		log.Error("Failed to parse Redis URL", zap.Error(err))
-		return nil, err
+		return nil, nil, fmt.Errorf("invalid REDIS_URL: %w", err)
 	}
-
 	client := redis.NewClient(opt)
 	ctx, cancel := context.WithTimeout(context.Background(), redisConnectTimeout)
 	defer cancel()
 	if err := client.Ping(ctx).Err(); err != nil {
-		if closeErr := client.Close(); closeErr != nil {
-			log.Warn("Failed to close Redis client", zap.Error(closeErr))
-		}
-		if cfg.GracefulFallback {
-			log.Warn("Failed to connect to Redis, rate limiting disabled (graceful fallback)",
-				zap.Error(err), zap.Duration("timeout", redisConnectTimeout))
-			return &RateLimiters{Login: noop, Register: noop, API: noop}, nil
-		}
-		log.Error("Failed to connect to Redis", zap.Error(err), zap.Duration("timeout", redisConnectTimeout))
-		return nil, err
+		_ = client.Close()
+		return nil, nil, fmt.Errorf("failed to connect to Redis: %w", err)
 	}
-
-	store, err := sredis.NewStoreWithOptions(client, limiter.StoreOptions{
-		Prefix: redisCfg.KeyPrefix,
-	})
+	store, err := sredis.NewStoreWithOptions(client, storeOptions)
 	if err != nil {
-		if closeErr := client.Close(); closeErr != nil {
-			log.Warn("Failed to close Redis client", zap.Error(closeErr))
-		}
-		log.Error("Failed to create Redis store", zap.Error(err))
-		return nil, err
+		_ = client.Close()
+		return nil, nil, fmt.Errorf("failed to create Redis rate limit store: %w", err)
 	}
+	return store, client, nil
+}
 
+func NewRateLimiters(cfg config.RateLimitConfig, redisCfg config.RedisConfig, loginMaxFailures int, log *zap.Logger) (*RateLimiters, error) {
 	loginRate, err := limiter.NewRateFromFormatted(cfg.LoginRate)
 	if err != nil {
-		if closeErr := client.Close(); closeErr != nil {
-			log.Warn("Failed to close Redis client", zap.Error(closeErr))
-		}
-		log.Error("Invalid login rate format", zap.String("rate", cfg.LoginRate), zap.Error(err))
-		return nil, err
+		return nil, fmt.Errorf("invalid RATE_LIMIT_LOGIN %q: %w", cfg.LoginRate, err)
 	}
-
 	registerRate, err := limiter.NewRateFromFormatted(cfg.RegisterRate)
 	if err != nil {
-		if closeErr := client.Close(); closeErr != nil {
-			log.Warn("Failed to close Redis client", zap.Error(closeErr))
-		}
-		log.Error("Invalid register rate format", zap.String("rate", cfg.RegisterRate), zap.Error(err))
-		return nil, err
+		return nil, fmt.Errorf("invalid RATE_LIMIT_REGISTER %q: %w", cfg.RegisterRate, err)
 	}
-
 	apiRate, err := limiter.NewRateFromFormatted(cfg.APIRate)
 	if err != nil {
-		if closeErr := client.Close(); closeErr != nil {
-			log.Warn("Failed to close Redis client", zap.Error(closeErr))
-		}
-		log.Error("Invalid API rate format", zap.String("rate", cfg.APIRate), zap.Error(err))
+		return nil, fmt.Errorf("invalid RATE_LIMIT_API %q: %w", cfg.APIRate, err)
+	}
+
+	store, client, err := newStore(redisCfg, log)
+	if err != nil {
 		return nil, err
 	}
 
@@ -237,13 +207,43 @@ func NewRateLimiters(cfg config.RateLimitConfig, redisCfg config.RedisConfig, lo
 		zap.String("register_rate", cfg.RegisterRate),
 		zap.String("api_rate", cfg.APIRate),
 		zap.Int64("ip_multiplier", ipRateMultiplier),
-		zap.String("redis_prefix", redisCfg.KeyPrefix),
+		zap.Int("login_max_failures", loginMaxFailures),
+		zap.Bool("redis", client != nil),
 	)
 
 	return &RateLimiters{
-		Login:       loginComposite,
-		Register:    registerComposite,
-		API:         mgin.NewMiddleware(apiLimiter, mgin.WithLimitReachedHandler(limitReachedHandler), mgin.WithKeyGetter(apiKeyGetter)),
+		Login:    loginComposite,
+		Register: registerComposite,
+		API:      mgin.NewMiddleware(apiLimiter, mgin.WithLimitReachedHandler(limitReachedHandler), mgin.WithKeyGetter(apiKeyGetter)),
+		LoginFailures: &LoginFailures{
+			limiter: limiter.New(store, limiter.Rate{Limit: int64(loginMaxFailures), Period: loginFailureWindow}),
+		},
 		redisClient: client,
 	}, nil
+}
+
+// LoginFailures counts failed password checks per client IP and username, so that
+// guessing blocks only the IP doing it and never locks the account itself.
+type LoginFailures struct {
+	limiter *limiter.Limiter
+}
+
+func loginFailureKey(ip, username string) string {
+	return fmt.Sprintf("loginfail:%s:%s", ip, models.NormalizeUsername(username))
+}
+
+// Blocked reports whether the IP has reached the failed-login limit for the username in the current window.
+func (f *LoginFailures) Blocked(ip, username string) (bool, error) {
+	lc, err := f.limiter.Peek(context.Background(), loginFailureKey(ip, username))
+	return lc.Remaining <= 0, err
+}
+
+func (f *LoginFailures) Record(ip, username string) error {
+	_, err := f.limiter.Get(context.Background(), loginFailureKey(ip, username))
+	return err
+}
+
+func (f *LoginFailures) Clear(ip, username string) error {
+	_, err := f.limiter.Reset(context.Background(), loginFailureKey(ip, username))
+	return err
 }

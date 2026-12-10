@@ -982,7 +982,7 @@ The API returns structured error responses:
 | `UNAUTHORIZED` | Missing or invalid authentication token |
 | `INVALID_TOKEN` | Token is invalid, expired, or has been revoked |
 | `WEAK_PASSWORD` | Password doesn't meet complexity requirements |
-| `ACCOUNT_LOCKED` | Account temporarily locked due to too many failed login attempts |
+| `TOO_MANY_FAILED_LOGINS` | Too many failed password checks from this IP for this username; try again after 15 minutes (`LOGIN_MAX_FAILURES`) |
 | `RATE_LIMIT_EXCEEDED` | Too many requests, try again later |
 | `ADMIN_REQUIRED` | Endpoint is admin only (403) |
 | `USER_NOT_FOUND` | User with given ID doesn't exist |
@@ -1007,13 +1007,13 @@ The API returns structured error responses:
 - `404` - Not Found
 - `409` - Conflict (username taken, Generation already pending)
 - `422` - Unprocessable Entity (file validation)
-- `429` - Too Many Requests (rate limit exceeded or account locked)
+- `429` - Too Many Requests (rate limit exceeded or too many failed logins)
 - `500` - Internal Server Error
 - `503` - Service Unavailable (generation disabled)
 
 ## Rate Limiting
 
-When rate limiting is enabled, the API enforces request limits to prevent abuse.
+Rate limiting is always on (in Redis when `REDIS_URL` is set, otherwise in memory). Limits are counted per client IP, which is the direct connection's unless `TRUSTED_PROXIES` names the proxy in front of the server (see the [API README](../skilloper-api/README.md#client-ip-behind-a-proxy)).
 
 ### Rate Limits (Default)
 
@@ -1024,6 +1024,10 @@ When rate limiting is enabled, the API enforces request limits to prevent abuse.
 | All authenticated endpoints | 120/min | User ID |
 
 IP-only limits (3x the above values) also apply to login/register to prevent username rotation attacks.
+
+### Failed Logins
+
+After `LOGIN_MAX_FAILURES` (default 5) wrong passwords for one username from one IP within 15 minutes, that IP's further password checks for that username get `TOO_MANY_FAILED_LOGINS` (429) until the window passes. Other IPs can still log in, and the account is never locked. A successful login clears the count. Changing the password, clearing history and deleting the account check the password too and share the count.
 
 ### Rate Limit Headers
 
