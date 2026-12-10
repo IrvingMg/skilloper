@@ -41,6 +41,14 @@ _Avoid_: Credits, allowance, limit
 
 ### Accounts
 
+**Operator**:
+The person who runs a Skilloper server and has access to its host and configuration; they create the first **Admin** and are the only one who can reset a forgotten password.
+_Avoid_: Owner, host, sysadmin
+
+**Admin**:
+A user who manages the other users of a server, setting their **Plan** and creating **Invites**. The first is created by the **Operator** when the server first starts; an existing user never becomes an Admin automatically.
+_Avoid_: Superuser, root, operator
+
 **Plan**:
 The tier a user is on, either Free or **Premium**, deciding which features they may use.
 _Avoid_: Tier, subscription, role
