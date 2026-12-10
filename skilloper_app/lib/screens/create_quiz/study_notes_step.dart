@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../constants/limits.dart';
+import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
@@ -194,10 +195,10 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
           ),
         ),
         const SizedBox(height: 8),
-        const _Notice(
+        _Notice(
           icon: Icons.privacy_tip_outlined,
           text:
-              'Your Study Notes are sent to OpenAI to write the questions, and are kept with the quiz when you save it.',
+              'Your Study Notes are sent to ${AuthService().currentUser?.generationProvider ?? 'the AI provider'} to write the questions, and are kept with the quiz when you save it.',
         ),
         const SizedBox(height: 24),
         if (widget.isGenerating)

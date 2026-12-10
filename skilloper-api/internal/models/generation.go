@@ -25,12 +25,15 @@ type Generation struct {
 	Reason         string
 	Status         string `gorm:"not null;index"`
 	Error          string
-	Draft          string    `gorm:"type:text"` // JSON DraftQuizResponse
-	DroppedCount   int       `gorm:"not null;default:0"`
-	ImagesStripped bool      `gorm:"not null;default:false"`
-	Saved          bool      `gorm:"not null;default:false"`
-	CreatedAt      time.Time `gorm:"index"`
-	UpdatedAt      time.Time
+	Draft          string `gorm:"type:text"` // JSON DraftQuizResponse
+	DroppedCount   int    `gorm:"not null;default:0"`
+	ImagesStripped bool   `gorm:"not null;default:false"`
+	Saved          bool   `gorm:"not null;default:false"`
+	// Generations from before Providers were recorded could only have used OpenAI.
+	Provider  string `gorm:"not null;default:'openai'"`
+	Model     string
+	CreatedAt time.Time `gorm:"index"`
+	UpdatedAt time.Time
 }
 
 type CreateGenerationRequest struct {

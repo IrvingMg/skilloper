@@ -146,7 +146,7 @@ func (s *Server) setupServices() {
 	healthService := services.NewHealthService()
 
 	errHandler := handlers.NewErrorHandler(s.log)
-	s.authHandler = handlers.NewAuthHandler(s.authService, errHandler, s.log)
+	s.authHandler = handlers.NewAuthHandler(s.authService, errHandler, s.log, s.config.Generation.ProviderName())
 	s.quizHandler = handlers.NewQuizHandler(quizService, errHandler, s.log)
 	s.collectionHandler = handlers.NewCollectionHandler(collectionService, errHandler, s.log)
 	s.attemptHandler = handlers.NewAttemptHandler(attemptService, errHandler, s.log)
@@ -155,7 +155,7 @@ func (s *Server) setupServices() {
 	s.userHandler = handlers.NewUserHandler(services.NewUserService(s.db), errHandler)
 
 	if s.quizGenerator == nil && s.config.Generation.Enabled {
-		s.quizGenerator = generator.NewOpenAI(s.config.Generation.OpenAIAPIKey, s.config.Generation.OpenAIModel)
+		s.quizGenerator = newQuizGenerator(s.config.Generation)
 	}
 	s.generationService = services.NewGenerationService(s.db, s.log, s.config.Generation, s.quizGenerator, quizService)
 	s.generationService.RecoverAndCleanup()
@@ -447,4 +447,11 @@ func (s *Server) Shutdown() {
 	}
 
 	s.log.Info("Server shutdown complete")
+}
+
+func newQuizGenerator(cfg config.GenerationConfig) generator.QuizGenerator {
+	if cfg.Provider == config.ProviderAnthropic {
+		return generator.NewAnthropic(cfg.APIKey, cfg.Model)
+	}
+	return generator.NewOpenAI(cfg.APIKey, cfg.Model)
 }

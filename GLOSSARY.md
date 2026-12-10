@@ -28,5 +28,9 @@ The user's own learning material, kept with a **Quiz** and used as the only sour
 _Avoid_: Notes, document, source, material
 
 **Generation**:
-One request to an LLM to produce **Questions** from a **Quiz**'s **Study Notes**; it either yields a **Draft** or fails. A new quiz, "generate more" and "regenerate a question" are each a Generation.
+One request to the **Provider**'s LLM to produce **Questions** from a **Quiz**'s **Study Notes**; it either yields a **Draft** or fails. A new quiz, "generate more" and "regenerate a question" are each a Generation.
 _Avoid_: Job, run, AI import
+
+**Provider**:
+The company whose LLM runs every **Generation** on this server and which receives the **Study Notes**; users are told who it is before they generate.
+_Avoid_: Vendor, backend, AI service

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -59,10 +61,26 @@ type Config struct {
 	Generation         GenerationConfig
 }
 
+const (
+	ProviderOpenAI    = "openai"
+	ProviderAnthropic = "anthropic"
+)
+
+var defaultGenerationModels = map[string]string{
+	ProviderOpenAI:    "gpt-4.1-mini",
+	ProviderAnthropic: "claude-opus-5-5",
+}
+
+var providerNames = map[string]string{
+	ProviderOpenAI:    "OpenAI",
+	ProviderAnthropic: "Anthropic",
+}
+
 type GenerationConfig struct {
 	Enabled            bool
-	OpenAIAPIKey       string
-	OpenAIModel        string
+	Provider           string
+	APIKey             string
+	Model              string
 	DailyQuestionQuota int
 	MaxNotesBytes      int
 	MaxQuestions       int
@@ -155,8 +173,8 @@ func Load() *Config {
 	if cfg.StaticMode == StaticModeDir && cfg.StaticDir == "" {
 		log.Fatal("STATIC_DIR is required when STATIC_MODE=dir")
 	}
-	if cfg.Generation.Enabled && cfg.Generation.OpenAIAPIKey == "" {
-		log.Fatal("OPENAI_API_KEY is required when GENERATION_ENABLED=true")
+	if err := cfg.Generation.validate(); err != nil {
+		log.Fatal(err)
 	}
 	if len(cfg.JWTSecret) < MinJWTSecretLength {
 		log.Fatalf("JWT_SECRET must be at least %d characters long for security", MinJWTSecretLength)
@@ -340,12 +358,40 @@ func parseTLSConfig() TLSConfig {
 }
 
 func parseGenerationConfig() GenerationConfig {
+	provider := getEnv("GENERATION_PROVIDER", ProviderOpenAI)
 	return GenerationConfig{
 		Enabled:            getEnvBool("GENERATION_ENABLED", false),
-		OpenAIAPIKey:       getEnv("OPENAI_API_KEY", ""),
-		OpenAIModel:        getEnv("OPENAI_MODEL", "gpt-4.1-mini"),
+		Provider:           provider,
+		APIKey:             getEnv("GENERATION_API_KEY", ""),
+		Model:              getEnv("GENERATION_MODEL", defaultGenerationModels[provider]),
 		DailyQuestionQuota: getEnvInt("GENERATION_DAILY_QUESTION_QUOTA", 100),
 		MaxNotesBytes:      getEnvInt("GENERATION_MAX_NOTES_BYTES", 100*1024),
 		MaxQuestions:       getEnvInt("GENERATION_MAX_QUESTIONS", 30),
 	}
+}
+
+func (g GenerationConfig) validate() error {
+	for old, replacement := range map[string]string{"OPENAI_API_KEY": "GENERATION_API_KEY", "OPENAI_MODEL": "GENERATION_MODEL"} {
+		if os.Getenv(old) != "" {
+			return fmt.Errorf("%s was renamed to %s", old, replacement)
+		}
+	}
+	if !g.Enabled {
+		return nil
+	}
+	if _, ok := providerNames[g.Provider]; !ok {
+		return fmt.Errorf("invalid GENERATION_PROVIDER: %s (must be 'openai' or 'anthropic')", g.Provider)
+	}
+	if g.APIKey == "" {
+		return errors.New("GENERATION_API_KEY is required when GENERATION_ENABLED=true")
+	}
+	return nil
+}
+
+// ProviderName is the Provider's display name, or empty when generation is off.
+func (g GenerationConfig) ProviderName() string {
+	if !g.Enabled {
+		return ""
+	}
+	return providerNames[g.Provider]
 }

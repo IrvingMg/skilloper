@@ -12,7 +12,7 @@ Creating a quiz is also split in two: the wizard (build by hand) and import (sav
 
 ## Solution
 
-Users who have been given access can generate a quiz from their **Study Notes** inside Skilloper. They paste text or upload a `.md`/`.txt` file, choose how many questions they want and an optional focus, and the server asks an LLM (OpenAI first) to write the questions in the background. The result arrives as a **Draft** in the same wizard used to build quizzes by hand. The user reviews and edits it there, and the quiz exists only once they save.
+Users who have been given access can generate a quiz from their **Study Notes** inside Skilloper. They paste text or upload a `.md`/`.txt` file, choose how many questions they want and an optional focus, and the server asks the **Provider**'s LLM (OpenAI or Anthropic, chosen by the operator) to write the questions in the background. The result arrives as a **Draft** in the same wizard used to build quizzes by hand. The user reviews and edits it there, and the quiz exists only once they save.
 
 All quiz creation is unified: building, importing and generating all produce a **Draft** in one wizard (Details → [Study Notes] → Questions → Review), and saving always goes through the same endpoint. Import no longer saves directly.
 
@@ -47,7 +47,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 18. As a user, I want to choose how many questions to generate, up to a maximum, so that the quiz is the size I want.
 19. As a user, I want to give an optional focus (for example "only chapter 3"), so that the questions cover what I care about.
 20. As a user, I want the max options I set in Details to limit the generated questions, so that the questions fit the quiz settings.
-21. As a user, I want to be told that my Study Notes are sent to OpenAI to generate the questions, so that I can decide whether to share the material.
+21. As a user, I want to be told which **Provider** my Study Notes are sent to for generating the questions, so that I can decide whether to share the material.
 22. As a user, I want to see a waiting state while the Generation runs, so that I know it's working and roughly what's happening.
 23. As a user, I want the generated questions to appear in the Questions step when the Generation finishes, so that I can review them right away.
 24. As a user, I want the questions to use only facts from my Study Notes, in the same language as the notes, so that I practise what I'm studying.
@@ -118,9 +118,20 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 ### Quiz generator module (provider boundary)
 
 - A deep module with a small interface: given generation input (settings, Study Notes, optional focus, existing questions to avoid, liked questions as examples, and for regenerate the current question plus a reason), it returns questions in the simple import format, or an error. This is the only part that talks to an outside service.
-- First implementation: OpenAI, using structured output with a JSON schema for the simple import format. Configured by `OPENAI_API_KEY` and `OPENAI_MODEL`. The chosen model must support structured output.
+- Two implementations, OpenAI and Anthropic, both using structured output with the same JSON schema for the simple import format. See **Providers** below.
 - The prompt is a server-side file embedded in the binary, adapted from the copy-paste prompt (no settings block; settings filled in from the request). The copy-paste prompt on the help screen stays separate.
-- The provider is chosen by configuration so a second provider (such as the Claude API) can be added later without changing callers.
+- The generator returns the questions and the model that actually answered.
+
+### Providers
+
+- One **Provider** per deployment, chosen by `GENERATION_PROVIDER` (`openai` by default, or `anthropic`). Every Generation on the server uses it.
+- Configuration is shared by all providers: `GENERATION_API_KEY` and an optional `GENERATION_MODEL`. When the model is unset it defaults by provider: `gpt-4.1-mini` for OpenAI, `claude-opus-5-5` for Anthropic. The chosen model must support structured output.
+- The prompt, the user message and the schema live in the shared generator code, so both providers send the same content and only the transport differs.
+- OpenAI is called over plain HTTP (Chat Completions with `response_format: json_schema`).
+- Anthropic is called through the official Go SDK (`anthropic-sdk-go`), streaming the request and reading the final message, with `output_config.format` for the schema and effort fixed at `medium`. The SDK takes no credential or base URL from the environment; only `GENERATION_API_KEY` is used.
+- Anthropic requests turn on the server-side refusal fallback (`fallbacks: "default"`). A reply that still ends in a refusal fails the Generation with the generic provider error, as an OpenAI refusal does.
+- Each Generation stores its provider and the model that answered (with a fallback, that is the fallback model). Generations created before this change are given provider `openai` and an empty model.
+- `GET /users/me` returns `generation_provider` (the Provider's display name, for example `Anthropic`) next to `can_generate`, when the user may generate and generation is enabled. The Study Notes step names it in its privacy notice.
 
 ### Generation (ADR 0002)
 
@@ -170,11 +181,11 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 
 - New environment variables:
   - `GENERATION_ENABLED`
-  - `OPENAI_API_KEY`, `OPENAI_MODEL`
+  - `GENERATION_PROVIDER` (`openai` or `anthropic`), `GENERATION_API_KEY`, `GENERATION_MODEL`
   - `GENERATION_DAILY_QUESTION_QUOTA` (default 100)
   - `GENERATION_MAX_NOTES_BYTES` (default 100 KB)
   - `GENERATION_MAX_QUESTIONS` (default 30)
-- If generation is enabled without a key, the server refuses to start (or turns generation off and logs a warning). Choose one and document it in `.env.example`.
+- If generation is enabled without a key, or with an unknown provider, the server refuses to start. It also refuses to start while the old `OPENAI_API_KEY` or `OPENAI_MODEL` is set, naming the variable that replaced it.
 
 ### Suggested delivery order
 
@@ -188,7 +199,7 @@ Each step is shippable on its own:
 ## Testing Decisions
 
 - Good tests check behaviour you can observe at the module's boundary (HTTP status codes, response bodies, what's stored as seen through later requests), not internal functions or GORM calls. A refactor that keeps behaviour the same must not break tests.
-- **Seam A (main seam, new): the API router over HTTP.** Build the real server with a SQLite database per test (SQLite is already the default driver, so this is just a fresh test database, in-memory or a temporary file) and inject a **fake quiz generator** in place of OpenAI. Cover:
+- **Seam A (main seam, new): the API router over HTTP.** Build the real server with a SQLite database per test (SQLite is already the default driver, so this is just a fresh test database, in-memory or a temporary file) and inject a **fake quiz generator** in place of the Provider. Cover:
   - dry run (both import formats, validation errors, nothing saved)
   - create with `generation_id` (notes copied, ownership and status checks)
   - the Generation lifecycle: pending → completed or failed, dropped questions, failure when nothing is valid, image stripping
@@ -200,7 +211,7 @@ Each step is shippable on its own:
 
   The fake generator must be able to return valid, partly invalid and empty output, return errors, and block until released, so tests can observe the pending state.
 - **Seam B (existing): Flutter `DraftQuiz` / `DraftQuestion` model tests.** Cover loading a Draft from a dry-run or Generation response in create mode (no `id`), 0-based to 1-based answers, merging questions from "generate more" (marked new), replacing a question (marked replaced, Rating cleared), keeping Ratings through `toJson`, and clearing them on edit. Prior art: the existing Draft quiz model tests in the app's test folder.
-- **Seam C (new, thin): the OpenAI generator against a fake OpenAI HTTP server (`httptest`).** Check that the request carries the model, the schema, the settings, the existing and liked questions, and the reason; that structured replies are parsed into the simple format; and that HTTP or provider errors come back as errors. No calls to the real OpenAI in tests.
+- **Seam C (new, thin): each provider's generator against a fake HTTP server (`httptest`).** Check that the request carries the model, the schema, the settings, the existing and liked questions, and the reason (for Anthropic also the effort and the fallback setting); that structured replies are parsed into the simple format along with the answering model; and that HTTP errors and refusals come back as errors. No calls to real providers in tests.
 - No widget tests for the wizard screens (there are none today, and seam B covers their logic).
 - Prior art on the Go side: service tests next to the services they test (auth, format converter, parser registry) and the static server test, which already uses `httptest`.
 
@@ -208,7 +219,7 @@ Each step is shippable on its own:
 
 - PDF, DOCX, URL and image input. Images are stripped from Study Notes, not used.
 - Adding to or replacing a quiz's Study Notes after it's created, and showing them in the edit view.
-- A second LLM provider (the interface allows one later).
+- Choosing the Provider per user or per Generation, or falling back to the other Provider when one fails.
 - A durable job queue. Generations running during a restart are lost (ADR 0002).
 - Streaming questions as they're generated.
 - Fixing the existing issue that editing a quiz breaks any attempt on it that is still in progress (question IDs change on save). Generate more and regenerate inherit this but don't make it worse.

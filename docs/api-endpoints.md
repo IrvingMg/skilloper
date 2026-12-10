@@ -274,7 +274,7 @@ curl http://localhost:8080/api/v1/users/me \
   -H "Authorization: Bearer <token>"
 ```
 
-The response includes `can_generate`, which is always `true` for admins.
+The response includes `can_generate`, which is always `true` for admins. When the user can generate and generation is enabled, it also includes `generation_provider`, the Provider's display name (`OpenAI` or `Anthropic`), so the app can say where Study Notes are sent.
 
 ### List Users (Admin)
 ```bash
@@ -494,7 +494,7 @@ Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answ
 
 ### Generate a Quiz from Study Notes
 
-Requires `GENERATION_ENABLED=true` and generation access (admins, or users an admin enabled with `PATCH /users/{id}`). Study Notes are sent to OpenAI.
+Requires `GENERATION_ENABLED=true` and generation access (admins, or users an admin enabled with `PATCH /users/{id}`). Study Notes are sent to the Provider set by `GENERATION_PROVIDER` (OpenAI or Anthropic).
 
 ```bash
 # New quiz

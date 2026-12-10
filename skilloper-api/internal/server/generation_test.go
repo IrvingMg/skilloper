@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
+	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
 const studyNotes = "# TCP\nTCP is a transport layer protocol."
@@ -85,6 +86,21 @@ func TestNewGenerationLifecycle(t *testing.T) {
 	in := gen.lastInput()
 	if in.StudyNotes != studyNotes || in.Focus != "only TCP" || in.Settings.QuestionCount != 3 || in.Settings.MaxOptions != 5 {
 		t.Errorf("unexpected generator input: %+v", in)
+	}
+}
+
+func TestGenerationRecordsProviderAndModel(t *testing.T) {
+	api := newTestAPI(t, func(cfg *config.Config) { cfg.Generation.Provider = config.ProviderAnthropic })
+	alice := api.createUser("alice_user", true)
+	id := startGeneration(t, alice, newGeneration(studyNotes, 2))
+	waitForGeneration(t, alice, id)
+
+	var stored models.Generation
+	if err := api.db.First(&stored, uint(id.(float64))).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.Provider != config.ProviderAnthropic || stored.Model != fakeModel {
+		t.Errorf("expected anthropic/%s, got %s/%s", fakeModel, stored.Provider, stored.Model)
 	}
 }
 

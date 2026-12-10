@@ -120,10 +120,11 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 	s.deleteExpired()
 
 	gen := models.Generation{
-		UserID: userID,
-		Focus:  strings.TrimSpace(req.Focus),
-		Reason: strings.TrimSpace(req.Reason),
-		Status: models.GenerationStatusPending,
+		UserID:   userID,
+		Provider: s.cfg.Provider,
+		Focus:    strings.TrimSpace(req.Focus),
+		Reason:   strings.TrimSpace(req.Reason),
+		Status:   models.GenerationStatusPending,
 	}
 
 	var request *generationRequest
@@ -349,13 +350,14 @@ func (s *GenerationService) generate(gen models.Generation, request generationRe
 		return
 	}
 
-	questions, dropped := s.convertGenerated(generated, gen.MaxOptions)
+	questions, dropped := s.convertGenerated(generated.Questions, gen.MaxOptions)
 	if len(questions) > gen.QuestionCount {
 		questions = questions[:gen.QuestionCount]
 	}
 	if len(questions) == 0 {
 		update := failedUpdate(errGenerationNoValid)
 		update["dropped_count"] = dropped
+		update["model"] = generated.Model
 		s.finish(gen.ID, update)
 		return
 	}
@@ -372,6 +374,7 @@ func (s *GenerationService) generate(gen models.Generation, request generationRe
 		statusColumn:    models.GenerationStatusCompleted,
 		"draft":         string(draftJSON),
 		"dropped_count": dropped,
+		"model":         generated.Model,
 	})
 }
 

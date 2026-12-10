@@ -120,10 +120,14 @@ func TestOpenAIRequestCarriesModelSchemaAndContext(t *testing.T) {
 
 func TestOpenAIParsesStructuredReply(t *testing.T) {
 	srv, _ := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
-	questions, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+	result, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if result.Model != "m" {
+		t.Errorf("expected the configured model when the reply names none, got %q", result.Model)
+	}
+	questions := result.Questions
 	if len(questions) != 1 {
 		t.Fatalf("expected 1 question, got %d", len(questions))
 	}

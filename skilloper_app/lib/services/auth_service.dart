@@ -13,6 +13,7 @@ class User {
   final String username;
   final bool isAdmin;
   final bool canGenerate;
+  final String? generationProvider;
   final DateTime createdAt;
 
   const User({
@@ -21,6 +22,7 @@ class User {
     required this.isAdmin,
     required this.createdAt,
     this.canGenerate = false,
+    this.generationProvider,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -29,6 +31,7 @@ class User {
       username: json['username'] as String,
       isAdmin: json['is_admin'] as bool? ?? false,
       canGenerate: json['can_generate'] as bool? ?? false,
+      generationProvider: json['generation_provider'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }

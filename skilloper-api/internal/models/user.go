@@ -44,11 +44,13 @@ type LoginRequest struct {
 }
 
 type UserResponse struct {
-	ID          uint      `json:"id"`
-	Username    string    `json:"username"`
-	IsAdmin     bool      `json:"is_admin"`
-	CanGenerate bool      `json:"can_generate"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          uint   `json:"id"`
+	Username    string `json:"username"`
+	IsAdmin     bool   `json:"is_admin"`
+	CanGenerate bool   `json:"can_generate"`
+	// GenerationProvider names the Provider in GET /users/me, so the app can say where Study Notes go.
+	GenerationProvider string    `json:"generation_provider,omitempty"`
+	CreatedAt          time.Time `json:"created_at"`
 }
 
 // MayGenerate reports whether the user can start Generations; admins always can.

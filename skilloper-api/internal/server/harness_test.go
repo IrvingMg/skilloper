@@ -51,6 +51,7 @@ func testConfig(dbPath string) *config.Config {
 		AllowedHeaders:     []string{"Content-Type", "Authorization"},
 		Generation: config.GenerationConfig{
 			Enabled:            true,
+			Provider:           config.ProviderOpenAI,
 			DailyQuestionQuota: 100,
 			MaxNotesBytes:      100 * 1024,
 			MaxQuestions:       30,

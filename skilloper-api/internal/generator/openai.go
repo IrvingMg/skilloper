@@ -2,29 +2,20 @@ package generator
 
 import (
 	"bytes"
+	"cmp"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
-
-	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
-
-//go:embed prompt.md
-var systemPrompt string
 
 const (
 	defaultOpenAIBaseURL = "https://api.openai.com/v1"
 	maxErrorBodyBytes    = 2048
 	maxReplyBytes        = 10 * 1024 * 1024
-
-	schemaType  = "type"
-	schemaArray = "array"
-	schemaItems = "items"
 )
 
 // OpenAI generates questions with the Chat Completions API and structured output.
@@ -55,6 +46,7 @@ type chatMessage struct {
 }
 
 type chatResponse struct {
+	Model   string `json:"model"`
 	Choices []struct {
 		Message struct {
 			Content string `json:"content"`
@@ -63,7 +55,7 @@ type chatResponse struct {
 	} `json:"choices"`
 }
 
-func (o *OpenAI) Generate(ctx context.Context, in Input) ([]models.SimplifiedQuestion, error) {
+func (o *OpenAI) Generate(ctx context.Context, in Input) (*Result, error) {
 	body, err := json.Marshal(map[string]any{
 		"model": o.model,
 		"messages": []chatMessage{
@@ -113,85 +105,9 @@ func (o *OpenAI) Generate(ctx context.Context, in Input) ([]models.SimplifiedQue
 		return nil, fmt.Errorf("openai refused: %s", msg.Refusal)
 	}
 
-	var out struct {
-		Questions []models.SimplifiedQuestion `json:"questions"`
-	}
-	if err := json.Unmarshal([]byte(msg.Content), &out); err != nil {
-		return nil, fmt.Errorf("invalid structured output: %w", err)
-	}
-	return out.Questions, nil
-}
-
-func userMessage(in Input) string {
-	var sb strings.Builder
-	sb.WriteString("## Settings\n\n")
-	fmt.Fprintf(&sb, "Number of questions: %d\n", in.Settings.QuestionCount)
-	fmt.Fprintf(&sb, "Max options per question: %d (at least 2)\n", in.Settings.MaxOptions)
-
-	if in.Focus != "" {
-		fmt.Fprintf(&sb, "\n## Focus\n\nOnly write questions about: %s\n", in.Focus)
-	}
-
-	if in.CurrentQuestion != nil {
-		sb.WriteString("\n## Question To Replace\n\nWrite one new question that replaces this one. Fix its problems and don't repeat it.\n\n")
-		writeJSON(&sb, in.CurrentQuestion)
-		if in.Reason != "" {
-			fmt.Fprintf(&sb, "\nWhat is wrong with it: %s\n", in.Reason)
-		}
-	}
-
-	if len(in.LikedQuestions) > 0 {
-		sb.WriteString("\n## Questions The User Liked\n\nMatch the style and depth of these questions, but don't copy them.\n\n")
-		writeJSON(&sb, in.LikedQuestions)
-	}
-
-	if len(in.ExistingQuestions) > 0 {
-		sb.WriteString("\n## Existing Questions\n\nThe quiz already has these questions. Don't repeat them or ask about the same fact in the same way.\n\n")
-		writeJSON(&sb, in.ExistingQuestions)
-	}
-
-	sb.WriteString("\n## Study Notes\n\n")
-	sb.WriteString(in.StudyNotes)
-	sb.WriteString("\n")
-	return sb.String()
-}
-
-func writeJSON(sb *strings.Builder, v any) {
-	b, err := json.MarshalIndent(v, "", "  ")
+	questions, err := decodeQuestions(msg.Content)
 	if err != nil {
-		return
+		return nil, err
 	}
-	sb.Write(b)
-	sb.WriteString("\n")
-}
-
-func questionsSchema() map[string]any {
-	str := map[string]any{schemaType: "string"}
-	strList := map[string]any{schemaType: schemaArray, schemaItems: str}
-	question := map[string]any{
-		schemaType: "object",
-		"properties": map[string]any{
-			"question":              str,
-			"alternative_questions": strList,
-			"question_type":         map[string]any{schemaType: "string", "enum": []string{models.QuestionTypeSingleChoice, models.QuestionTypeMultipleChoice}},
-			"options":               strList,
-			"extra_options":         strList,
-			"option_variants":       map[string]any{schemaType: schemaArray, schemaItems: strList},
-			"answer":                strList,
-			"explanation":           str,
-			"code":                  str,
-			"language":              str,
-		},
-		"additionalProperties": false,
-	}
-	question["required"] = []string{
-		"question", "alternative_questions", "question_type", "options", "extra_options",
-		"option_variants", "answer", "explanation", "code", "language",
-	}
-	return map[string]any{
-		"type":                 "object",
-		"properties":           map[string]any{"questions": map[string]any{schemaType: schemaArray, schemaItems: question}},
-		"required":             []string{"questions"},
-		"additionalProperties": false,
-	}
+	return &Result{Questions: questions, Model: cmp.Or(chat.Model, o.model)}, nil
 }

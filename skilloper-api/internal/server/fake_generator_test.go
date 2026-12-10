@@ -10,6 +10,8 @@ import (
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
+const fakeModel = "fake-model"
+
 // fakeGenerator stands in for the LLM. By default it returns valid questions
 // immediately; tests can queue other outcomes or make calls block.
 type fakeGenerator struct {
@@ -36,7 +38,7 @@ func blockingGenerator() *fakeGenerator {
 	return g
 }
 
-func (g *fakeGenerator) Generate(ctx context.Context, in generator.Input) ([]models.SimplifiedQuestion, error) {
+func (g *fakeGenerator) Generate(ctx context.Context, in generator.Input) (*generator.Result, error) {
 	g.mu.Lock()
 	g.inputs = append(g.inputs, in)
 	var out *fakeOutcome
@@ -56,9 +58,12 @@ func (g *fakeGenerator) Generate(ctx context.Context, in generator.Input) ([]mod
 		}
 	}
 	if out != nil {
-		return out.questions, out.err
+		if out.err != nil {
+			return nil, out.err
+		}
+		return &generator.Result{Questions: out.questions, Model: fakeModel}, nil
 	}
-	return validQuestions(in.Settings.QuestionCount, "Generated"), nil
+	return &generator.Result{Questions: validQuestions(in.Settings.QuestionCount, "Generated"), Model: fakeModel}, nil
 }
 
 func (g *fakeGenerator) returns(questions ...models.SimplifiedQuestion) *fakeGenerator {

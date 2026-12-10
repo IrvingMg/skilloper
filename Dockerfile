@@ -28,7 +28,7 @@ RUN flutter build web --release --dart-define=API_URL=/api/v1
 # =============================================================================
 # Stage 2: Build Go API Binary
 # =============================================================================
-FROM golang:1.24-alpine AS go-builder
+FROM golang:1.25-alpine AS go-builder
 
 RUN apk add --no-cache gcc musl-dev
 

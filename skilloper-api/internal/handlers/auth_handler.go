@@ -15,16 +15,18 @@ import (
 )
 
 type AuthHandler struct {
-	service *services.AuthService
-	log     *zap.Logger
-	errH    *ErrorHandler
+	service            *services.AuthService
+	log                *zap.Logger
+	errH               *ErrorHandler
+	generationProvider string
 }
 
-func NewAuthHandler(service *services.AuthService, errH *ErrorHandler, log *zap.Logger) *AuthHandler {
+func NewAuthHandler(service *services.AuthService, errH *ErrorHandler, log *zap.Logger, generationProvider string) *AuthHandler {
 	return &AuthHandler{
-		service: service,
-		log:     log,
-		errH:    errH,
+		service:            service,
+		log:                log,
+		errH:               errH,
+		generationProvider: generationProvider,
 	}
 }
 
@@ -128,6 +130,9 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 	if err != nil {
 		h.errH.Handle(c, err, "get_current_user")
 		return
+	}
+	if user.CanGenerate {
+		user.GenerationProvider = h.generationProvider
 	}
 
 	c.JSON(http.StatusOK, user)

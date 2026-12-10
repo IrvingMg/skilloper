@@ -98,6 +98,8 @@ Key optional variables:
 - `DATABASE_URL` - PostgreSQL connection URL (required when DB_DRIVER=postgres)
 - `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` - PostgreSQL connection pool settings
 - `RATE_LIMIT_ENABLED` - Enable rate limiting (requires Redis)
+- `GENERATION_ENABLED` - Enable quiz generation from Study Notes
+- `GENERATION_PROVIDER` - `openai` (default) or `anthropic`; `GENERATION_API_KEY` and optional `GENERATION_MODEL` apply to whichever is chosen
 
 ## Documentation
 

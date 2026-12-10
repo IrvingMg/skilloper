@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -293,5 +294,53 @@ func TestConfig_StaticServing(t *testing.T) {
 				t.Errorf("StaticServing() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestGenerationConfigValidate(t *testing.T) {
+	valid := GenerationConfig{Enabled: true, Provider: ProviderAnthropic, APIKey: "k"}
+	cases := map[string]struct {
+		cfg     GenerationConfig
+		env     map[string]string
+		wantErr string
+	}{
+		"valid":            {cfg: valid},
+		"disabled":         {cfg: GenerationConfig{}},
+		"missing key":      {cfg: GenerationConfig{Enabled: true, Provider: ProviderOpenAI}, wantErr: "GENERATION_API_KEY"},
+		"unknown provider": {cfg: GenerationConfig{Enabled: true, Provider: "gemini", APIKey: "k"}, wantErr: "GENERATION_PROVIDER"},
+		"old key":          {cfg: valid, env: map[string]string{"OPENAI_API_KEY": "sk"}, wantErr: "OPENAI_API_KEY was renamed to GENERATION_API_KEY"},
+		"old model":        {cfg: GenerationConfig{}, env: map[string]string{"OPENAI_MODEL": "gpt"}, wantErr: "OPENAI_MODEL was renamed to GENERATION_MODEL"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			err := tc.cfg.validate()
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("expected error containing %q, got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
+func TestGenerationModelDefaultsByProvider(t *testing.T) {
+	t.Setenv("GENERATION_ENABLED", "true")
+	for provider, want := range map[string]string{ProviderOpenAI: "gpt-4.1-mini", ProviderAnthropic: "claude-opus-5-5"} {
+		t.Setenv("GENERATION_PROVIDER", provider)
+		cfg := parseGenerationConfig()
+		if cfg.Model != want {
+			t.Errorf("%s: expected %s, got %s", provider, want, cfg.Model)
+		}
+		if cfg.ProviderName() != providerNames[provider] {
+			t.Errorf("%s: unexpected display name %q", provider, cfg.ProviderName())
+		}
+	}
+	t.Setenv("GENERATION_MODEL", "custom")
+	if got := parseGenerationConfig().Model; got != "custom" {
+		t.Errorf("GENERATION_MODEL should win, got %s", got)
 	}
 }
