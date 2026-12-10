@@ -124,7 +124,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 
 ### Providers
 
-- One **Provider** per deployment, chosen by `GENERATION_PROVIDER` (`openai` by default, or `anthropic`). Every Generation on the server uses it.
+- One **Provider** per deployment, chosen by `GENERATION_PROVIDER` (`anthropic` by default, or `openai`). Every Generation on the server uses it.
 - Configuration is shared by all providers: `GENERATION_API_KEY` and an optional `GENERATION_MODEL`. When the model is unset it defaults by provider: `gpt-4.1-mini` for OpenAI, `claude-opus-5-5` for Anthropic. The chosen model must support structured output.
 - The prompt, the user message and the schema live in the shared generator code, so both providers send the same content and only the transport differs.
 - OpenAI is called over plain HTTP (Chat Completions with `response_format: json_schema`).

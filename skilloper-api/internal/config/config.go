@@ -358,7 +358,7 @@ func parseTLSConfig() TLSConfig {
 }
 
 func parseGenerationConfig() GenerationConfig {
-	provider := getEnv("GENERATION_PROVIDER", ProviderOpenAI)
+	provider := getEnv("GENERATION_PROVIDER", ProviderAnthropic)
 	return GenerationConfig{
 		Enabled:            getEnvBool("GENERATION_ENABLED", false),
 		Provider:           provider,

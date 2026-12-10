@@ -329,6 +329,10 @@ func TestGenerationConfigValidate(t *testing.T) {
 
 func TestGenerationModelDefaultsByProvider(t *testing.T) {
 	t.Setenv("GENERATION_ENABLED", "true")
+	t.Setenv("GENERATION_PROVIDER", "")
+	if got := parseGenerationConfig().Provider; got != ProviderAnthropic {
+		t.Errorf("expected anthropic by default, got %s", got)
+	}
 	for provider, want := range map[string]string{ProviderOpenAI: "gpt-4.1-mini", ProviderAnthropic: "claude-opus-5-5"} {
 		t.Setenv("GENERATION_PROVIDER", provider)
 		cfg := parseGenerationConfig()
