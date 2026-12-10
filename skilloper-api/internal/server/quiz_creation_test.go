@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -143,4 +144,23 @@ func TestCreateQuizInCollection(t *testing.T) {
 	}
 
 	bob.do(http.MethodPost, "/api/v1/quizzes", quiz).expectError(http.StatusForbidden, "NOT_COLLECTION_OWNER")
+}
+
+func TestQuizHoldsAtMost100Questions(t *testing.T) {
+	api := newTestAPI(t)
+	user := api.createUser("alice_user", false)
+
+	questions := make([]string, 100)
+	for i := range questions {
+		questions[i] = fmt.Sprintf("Question %d?", i+1)
+	}
+	quiz := createQuiz(t, user, questions...)
+
+	tooMany := map[string]any{"title": "Quiz", "questions": make([]any, 0, 101)}
+	for i := range 101 {
+		tooMany["questions"] = append(tooMany["questions"].([]any),
+			map[string]any{"question": fmt.Sprintf("Q%d?", i), "options": []string{"a", "b"}, "correct_answers": []int{0}})
+	}
+	user.do(http.MethodPost, "/api/v1/quizzes", tooMany).expectError(http.StatusBadRequest, "TOO_MANY_QUESTIONS")
+	user.do(http.MethodPut, fmt.Sprintf("/api/v1/quizzes/%v", quiz["id"]), tooMany).expectError(http.StatusBadRequest, "TOO_MANY_QUESTIONS")
 }

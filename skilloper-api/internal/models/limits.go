@@ -5,7 +5,7 @@ const (
 	MaxOptionsLimit   = 8
 	DefaultMaxOptions = 4
 
-	MaxQuestionsPerQuiz = 500
+	MaxQuestionsPerQuiz = 100
 
 	MaxTitleLength       = 255
 	MaxDescriptionLength = 1000

@@ -83,6 +83,7 @@ type GenerationConfig struct {
 	Model              string
 	DailyQuestionQuota int
 	MaxNotesBytes      int
+	MaxInputBytes      int
 	MaxQuestions       int
 }
 
@@ -366,6 +367,7 @@ func parseGenerationConfig() GenerationConfig {
 		Model:              getEnv("GENERATION_MODEL", defaultGenerationModels[provider]),
 		DailyQuestionQuota: getEnvInt("GENERATION_DAILY_QUESTION_QUOTA", 100),
 		MaxNotesBytes:      getEnvInt("GENERATION_MAX_NOTES_BYTES", 100*1024),
+		MaxInputBytes:      getEnvInt("GENERATION_MAX_INPUT_BYTES", 150*1024),
 		MaxQuestions:       getEnvInt("GENERATION_MAX_QUESTIONS", 30),
 	}
 }

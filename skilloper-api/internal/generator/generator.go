@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
@@ -29,10 +30,31 @@ type Input struct {
 	Reason          string
 }
 
-// Result holds questions in the simple import format and the model that wrote them.
+// Result holds questions in the simple import format, the model that wrote them and the tokens it used.
 type Result struct {
 	Questions []models.SimplifiedQuestion
 	Model     string
+	Usage     Usage
+}
+
+type Usage struct {
+	InputTokens  int
+	OutputTokens int
+}
+
+// ReplyError is a failure after the Provider replied, so the Provider was paid for it.
+// Any other error from Generate means no reply arrived.
+type ReplyError struct {
+	Err   error
+	Usage Usage
+}
+
+func (e *ReplyError) Error() string { return e.Err.Error() }
+func (e *ReplyError) Unwrap() error { return e.Err }
+
+// outputTokenLimit grows with the questions asked for, so a small request can't produce a large, costly reply.
+func outputTokenLimit(questionCount, perQuestion, margin, ceiling int) int {
+	return min(max(questionCount, 1)*perQuestion+margin, ceiling)
 }
 
 type QuizGenerator interface {
@@ -90,6 +112,37 @@ func userMessage(in Input) string {
 	sb.WriteString(in.StudyNotes)
 	sb.WriteString("\n")
 	return sb.String()
+}
+
+// Fit leaves out the least useful questions so the user message is at most maxBytes:
+// liked questions are kept before other existing ones, and newer before older.
+// It reports false when the input is over the cap even without them.
+func Fit(in Input, maxBytes int) (Input, bool) {
+	liked, existing := in.LikedQuestions, in.ExistingQuestions
+	in.LikedQuestions, in.ExistingQuestions = nil, nil
+	if len(userMessage(in)) > maxBytes {
+		return in, false
+	}
+	in.LikedQuestions = newestThatFit(liked, maxBytes, func(qs []models.SimplifiedQuestion) int {
+		in.LikedQuestions = qs
+		return len(userMessage(in))
+	})
+	in.ExistingQuestions = newestThatFit(existing, maxBytes, func(qs []models.SimplifiedQuestion) int {
+		in.ExistingQuestions = qs
+		return len(userMessage(in))
+	})
+	return in, true
+}
+
+// newestThatFit returns the most questions from the end of qs (the newest) whose message size is within maxBytes.
+func newestThatFit(qs []models.SimplifiedQuestion, maxBytes int, size func([]models.SimplifiedQuestion) int) []models.SimplifiedQuestion {
+	tooMany := sort.Search(len(qs)+1, func(n int) bool { return size(qs[len(qs)-n:]) > maxBytes })
+	return qs[len(qs)-(tooMany-1):]
+}
+
+// MessageSize is the size in bytes of the user message sent for in.
+func MessageSize(in Input) int {
+	return len(userMessage(in))
 }
 
 func writeJSON(sb *strings.Builder, v any) {

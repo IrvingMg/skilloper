@@ -152,7 +152,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
   - the user has no other pending Generation
   - Study Notes are within the byte limit (default 100 KB)
   - question count ≤ 30
-  - the daily quota is not exceeded: the sum of requested questions over the user's non-failed Generations in the last 24 hours (default 100; admins unlimited) — see [Abuse and cost protection](abuse-and-cost-protection.md) for which failed Generations count and `plan` replacing `can_generate`
+  - the daily quota is not exceeded: the sum of requested questions over the user's counted Generations in the last 24 hours (default 100; admins unlimited) — see [Abuse and cost protection](abuse-and-cost-protection.md) for which failed Generations count and `plan` replacing `can_generate`
   - for `more` / `regenerate`, the user owns the quiz and the quiz has Study Notes
 - At startup, pending Generations become failed ("interrupted, try again"). Generations older than 7 days are deleted (on startup and/or when new Generations are created).
 - Failures and refusals use the existing `AppError` codes pattern (for example generation disabled, no access, already pending, quota exceeded, notes too large, no Study Notes).

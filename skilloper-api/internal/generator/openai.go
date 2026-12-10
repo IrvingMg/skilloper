@@ -16,6 +16,11 @@ const (
 	defaultOpenAIBaseURL = "https://api.openai.com/v1"
 	maxErrorBodyBytes    = 2048
 	maxReplyBytes        = 10 * 1024 * 1024
+
+	openAITokensPerQuestion = 2500
+	openAITokensMargin      = 2000
+	// The output limit of the default model, gpt-4.1-mini.
+	openAIMaxTokens = 32768
 )
 
 // OpenAI generates questions with the Chat Completions API and structured output.
@@ -52,7 +57,12 @@ type chatResponse struct {
 			Content string `json:"content"`
 			Refusal string `json:"refusal"`
 		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
+	Usage struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+	} `json:"usage"`
 }
 
 func (o *OpenAI) Generate(ctx context.Context, in Input) (*Result, error) {
@@ -62,6 +72,7 @@ func (o *OpenAI) Generate(ctx context.Context, in Input) (*Result, error) {
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userMessage(in)},
 		},
+		"max_completion_tokens": outputTokenLimit(in.Settings.QuestionCount, openAITokensPerQuestion, openAITokensMargin, openAIMaxTokens),
 		"response_format": map[string]any{
 			schemaType: "json_schema",
 			"json_schema": map[string]any{
@@ -95,19 +106,24 @@ func (o *OpenAI) Generate(ctx context.Context, in Input) (*Result, error) {
 
 	var chat chatResponse
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxReplyBytes)).Decode(&chat); err != nil {
-		return nil, fmt.Errorf("invalid openai response: %w", err)
+		return nil, &ReplyError{Err: fmt.Errorf("invalid openai response: %w", err)}
 	}
+	usage := Usage{InputTokens: chat.Usage.PromptTokens, OutputTokens: chat.Usage.CompletionTokens}
+	afterReply := func(err error) error { return &ReplyError{Err: err, Usage: usage} }
 	if len(chat.Choices) == 0 {
-		return nil, errors.New("openai returned no choices")
+		return nil, afterReply(errors.New("openai returned no choices"))
 	}
-	msg := chat.Choices[0].Message
-	if msg.Refusal != "" {
-		return nil, fmt.Errorf("openai refused: %s", msg.Refusal)
+	choice := chat.Choices[0]
+	if choice.Message.Refusal != "" {
+		return nil, afterReply(fmt.Errorf("openai refused: %s", choice.Message.Refusal))
+	}
+	if choice.FinishReason == "length" {
+		return nil, afterReply(errors.New("openai reply hit the output limit"))
 	}
 
-	questions, err := decodeQuestions(msg.Content)
+	questions, err := decodeQuestions(choice.Message.Content)
 	if err != nil {
-		return nil, err
+		return nil, afterReply(err)
 	}
-	return &Result{Questions: questions, Model: cmp.Or(chat.Model, o.model)}, nil
+	return &Result{Questions: questions, Model: cmp.Or(chat.Model, o.model), Usage: usage}, nil
 }

@@ -54,6 +54,7 @@ func testConfig(dbPath string) *config.Config {
 			Provider:           config.ProviderOpenAI,
 			DailyQuestionQuota: 100,
 			MaxNotesBytes:      100 * 1024,
+			MaxInputBytes:      150 * 1024,
 			MaxQuestions:       30,
 		},
 	}

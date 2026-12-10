@@ -129,6 +129,9 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 
 	var request *generationRequest
 	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockUser(tx, userID); err != nil {
+			return err
+		}
 		var err error
 		if req.QuizID == nil {
 			request, err = s.prepareNew(&gen, req)
@@ -136,6 +139,9 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 			request, err = s.prepareFromQuiz(tx, &gen, req, userID)
 		}
 		if err != nil {
+			return err
+		}
+		if err := s.fitInput(request); err != nil {
 			return err
 		}
 
@@ -171,6 +177,16 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 	return &response, nil
 }
 
+// lockUser makes a user's simultaneous Generation requests run one after the other, so the
+// pending and Quota checks hold. A no-op write locks the row on Postgres, and on SQLite takes the
+// write lock before anything is read, so a second request waits instead of failing.
+func lockUser(tx *gorm.DB, userID uint) error {
+	if err := tx.Exec("UPDATE users SET id = id WHERE id = ?", userID).Error; err != nil {
+		return apperrors.ErrGenerationStoreFailed
+	}
+	return nil
+}
+
 func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested int) error {
 	quota, err := s.quotaUsage(tx, userID)
 	if err != nil {
@@ -203,7 +219,7 @@ func (s *GenerationService) Quota(userID uint) (*models.GenerationQuotaResponse,
 func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint) (*models.GenerationQuotaResponse, error) {
 	var counted []models.Generation
 	if err := tx.Unscoped().Select("question_count", "created_at").
-		Where("user_id = ? AND status <> ? AND created_at > ?", userID, models.GenerationStatusFailed, time.Now().Add(-quotaWindow)).
+		Where("user_id = ? AND (status <> ? OR counted = ?) AND created_at > ?", userID, models.GenerationStatusFailed, true, time.Now().Add(-quotaWindow)).
 		Order("created_at").
 		Find(&counted).Error; err != nil {
 		return nil, apperrors.ErrGenerationStoreFailed
@@ -221,6 +237,18 @@ func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint) (*models.Genera
 		quota.NextAvailableAt = &next
 	}
 	return quota, nil
+}
+
+// fitInput leaves out existing questions to keep the Provider's input under the cap, or refuses when it can't.
+func (s *GenerationService) fitInput(request *generationRequest) error {
+	fitted, ok := generator.Fit(request.input, s.cfg.MaxInputBytes)
+	if !ok {
+		return apperrors.NewValidationError("GENERATION_INPUT_TOO_LARGE",
+			fmt.Sprintf("the study notes, focus and question to replace are %d KB, the limit is %d KB",
+				(generator.MessageSize(fitted)+1023)/1024, s.cfg.MaxInputBytes/1024))
+	}
+	request.input = fitted
+	return nil
 }
 
 func (s *GenerationService) validateCount(count int) error {
@@ -270,7 +298,7 @@ func (s *GenerationService) prepareNew(gen *models.Generation, req models.Create
 
 func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation, req models.CreateGenerationRequest, userID uint) (*generationRequest, error) {
 	var quiz models.Quiz
-	if err := tx.Preload("Questions").First(&quiz, *req.QuizID).Error; err != nil {
+	if err := tx.Preload("Questions", func(db *gorm.DB) *gorm.DB { return db.Order("id") }).First(&quiz, *req.QuizID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperrors.ErrQuizNotFound
 		}
@@ -342,9 +370,12 @@ func quizTypeOrPractice(t string) string {
 }
 
 func questionRequestToSimplified(q models.QuestionRequest) (models.SimplifiedQuestion, error) {
-	if strings.TrimSpace(q.Question) == "" || len(q.Options) < models.MinOptionsLimit {
+	if strings.TrimSpace(q.Question) == "" || len(q.Options) < models.MinOptionsLimit || len(q.Options) > models.MaxOptionsLimit {
 		return models.SimplifiedQuestion{}, apperrors.NewValidationError("INVALID_QUESTION",
-			"the question to regenerate needs text and at least two options")
+			fmt.Sprintf("the question to regenerate needs text and %d to %d options", models.MinOptionsLimit, models.MaxOptionsLimit))
+	}
+	if err := checkVarietyLimits(q, 0); err != nil {
+		return models.SimplifiedQuestion{}, err
 	}
 	return models.SimplifiedQuestion{
 		Question:             q.Question,
@@ -383,7 +414,13 @@ func (s *GenerationService) generate(gen models.Generation, request generationRe
 	generated, err := s.generator.Generate(ctx, request.input)
 	if err != nil {
 		s.log.Error("Generation failed", zap.Uint("generation_id", gen.ID), zap.Error(err))
-		s.finish(gen.ID, failedUpdate(errGenerationProvider))
+		update := failedUpdate(errGenerationProvider)
+		var replied *generator.ReplyError
+		if errors.As(err, &replied) {
+			update["counted"] = true
+			addUsage(update, replied.Usage)
+		}
+		s.finish(gen.ID, update)
 		return
 	}
 
@@ -395,6 +432,8 @@ func (s *GenerationService) generate(gen models.Generation, request generationRe
 		update := failedUpdate(errGenerationNoValid)
 		update["dropped_count"] = dropped
 		update["model"] = generated.Model
+		update["counted"] = true
+		addUsage(update, generated.Usage)
 		s.finish(gen.ID, update)
 		return
 	}
@@ -407,12 +446,19 @@ func (s *GenerationService) generate(gen models.Generation, request generationRe
 		return
 	}
 
-	s.finish(gen.ID, map[string]any{
+	update := map[string]any{
 		statusColumn:    models.GenerationStatusCompleted,
 		"draft":         string(draftJSON),
 		"dropped_count": dropped,
 		"model":         generated.Model,
-	})
+	}
+	addUsage(update, generated.Usage)
+	s.finish(gen.ID, update)
+}
+
+func addUsage(update map[string]any, usage generator.Usage) {
+	update["input_tokens"] = usage.InputTokens
+	update["output_tokens"] = usage.OutputTokens
 }
 
 // convertGenerated passes LLM output through the import converter and validation, dropping invalid questions.

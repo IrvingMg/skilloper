@@ -10,7 +10,13 @@ import (
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
-const fakeModel = "fake-model"
+const (
+	fakeModel              = "fake-model"
+	fakeInputTokens        = 1200
+	fakeOutputTokens       = 800
+	fakeFailedInputTokens  = 900
+	fakeFailedOutputTokens = 300
+)
 
 // fakeGenerator stands in for the LLM. By default it returns valid questions
 // immediately; tests can queue other outcomes or make calls block.
@@ -27,6 +33,8 @@ type fakeOutcome struct {
 	questions []models.SimplifiedQuestion
 	err       error
 }
+
+var fakeUsage = generator.Usage{InputTokens: fakeInputTokens, OutputTokens: fakeOutputTokens}
 
 func newFakeGenerator() *fakeGenerator {
 	return &fakeGenerator{release: make(chan struct{}), started: make(chan struct{}, 100)}
@@ -61,9 +69,9 @@ func (g *fakeGenerator) Generate(ctx context.Context, in generator.Input) (*gene
 		if out.err != nil {
 			return nil, out.err
 		}
-		return &generator.Result{Questions: out.questions, Model: fakeModel}, nil
+		return &generator.Result{Questions: out.questions, Model: fakeModel, Usage: fakeUsage}, nil
 	}
-	return &generator.Result{Questions: validQuestions(in.Settings.QuestionCount, "Generated"), Model: fakeModel}, nil
+	return &generator.Result{Questions: validQuestions(in.Settings.QuestionCount, "Generated"), Model: fakeModel, Usage: fakeUsage}, nil
 }
 
 func (g *fakeGenerator) returns(questions ...models.SimplifiedQuestion) *fakeGenerator {
@@ -77,6 +85,17 @@ func (g *fakeGenerator) fails(msg string) *fakeGenerator {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.outcomes = append(g.outcomes, fakeOutcome{err: errors.New(msg)})
+	return g
+}
+
+// failsAfterReply fails the way a Provider does once it has replied, such as a refusal or invalid output.
+func (g *fakeGenerator) failsAfterReply(msg string) *fakeGenerator {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.outcomes = append(g.outcomes, fakeOutcome{err: &generator.ReplyError{
+		Err:   errors.New(msg),
+		Usage: generator.Usage{InputTokens: fakeFailedInputTokens, OutputTokens: fakeFailedOutputTokens},
+	}})
 	return g
 }
 

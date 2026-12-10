@@ -10,7 +10,7 @@ class QuizLimits {
   static const int defaultMaxOptions = 4;
 
   // Questions per quiz
-  static const int maxQuestionsPerQuiz = 500;
+  static const int maxQuestionsPerQuiz = 100;
 
   // Field lengths
   static const int maxTitleLength = 255;

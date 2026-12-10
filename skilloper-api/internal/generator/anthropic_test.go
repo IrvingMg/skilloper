@@ -106,19 +106,45 @@ func TestAnthropicParsesReplyAndAnsweringModel(t *testing.T) {
 	}
 }
 
-func TestAnthropicErrors(t *testing.T) {
+func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 	input := Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}}
 
-	t.Run("http error", func(t *testing.T) {
+	for name, status := range map[string]int{"auth error": http.StatusUnauthorized, "server error": http.StatusInternalServerError, "overloaded": 529} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Retry-After-Ms", "1")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"type":"error","error":{"type":"api_error","message":"nope"}}`))
+			}))
+			t.Cleanup(srv.Close)
+			_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+			assertReplied(t, err, false, Usage{})
+		})
+	}
+
+	t.Run("connection error", func(t *testing.T) {
+		srv, _ := fakeAnthropic(t, "m", generatedJSON, "end_turn", nil)
+		srv.Close()
+		_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+		assertReplied(t, err, false, Usage{})
+	})
+
+	t.Run("cut off after the reply started", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"authentication_error","message":"bad key"}}`))
+			w.Header().Set("Content-Type", "text/event-stream")
+			start, _ := json.Marshal(map[string]any{"type": "message_start", "message": map[string]any{
+				"id": "msg_1", "type": "message", "role": "assistant", "model": "m", "content": []any{},
+				"usage": map[string]any{"input_tokens": 10, "output_tokens": 0},
+			}})
+			_, _ = fmt.Fprintf(w, "event: message_start\ndata: %s\n\n", start)
+			w.(http.Flusher).Flush()
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close()
 		}))
 		t.Cleanup(srv.Close)
-		if _, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input); err == nil {
-			t.Fatal("expected an error")
-		}
+		_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+		assertReplied(t, err, true, Usage{InputTokens: 10})
 	})
 
 	cases := map[string]struct {
@@ -132,10 +158,37 @@ func TestAnthropicErrors(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			srv, _ := fakeAnthropic(t, "m", tc.text, tc.stopReason, tc.stopDetails)
-			if _, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input); err == nil {
-				t.Fatal("expected an error")
-			}
+			_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+			assertReplied(t, err, true, Usage{InputTokens: 10, OutputTokens: 5})
 		})
+	}
+}
+
+func TestAnthropicReportsTokenUsage(t *testing.T) {
+	srv, _ := fakeAnthropic(t, "m", generatedJSON, "end_turn", nil)
+	result, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Usage != (Usage{InputTokens: 10, OutputTokens: 5}) {
+		t.Errorf("unexpected usage: %+v", result.Usage)
+	}
+}
+
+func TestAnthropicOutputLimitScalesWithQuestionCount(t *testing.T) {
+	limit := func(count int) float64 {
+		srv, captured := fakeAnthropic(t, "m", generatedJSON, "end_turn", nil)
+		if _, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: count}}); err != nil {
+			t.Fatal(err)
+		}
+		return captured.Body["max_tokens"].(float64)
+	}
+	one, five, many := limit(1), limit(5), limit(100)
+	if one < 2500 || one > 12000 || five-one != 4*2500 {
+		t.Errorf("expected about 2,500 tokens per question plus a margin, got %v for 1 and %v for 5", one, five)
+	}
+	if many != 64000 {
+		t.Errorf("output limit must be capped at 64,000, got %v", many)
 	}
 }
 

@@ -528,7 +528,7 @@ Poll `GET /generations/12`:
 }
 ```
 
-- `status`: `pending`, `completed` or `failed` (with `error`).
+- `status`: `pending`, `completed` or `failed` (with `error`). A failed Generation counts against the quota if the Provider replied (no valid questions, output limit reached, refusal). It doesn't if no reply arrived (network error, Provider outage, server restart).
 - For a new quiz, the optional `title`, `description` and `type` are kept in the Draft so the app can resume it. `focus` and `reason` are limited to 500 characters (`FOCUS_TOO_LONG`, `REASON_TOO_LONG`).
 - `draft`: same shape as the dry-run response. Nothing is saved until you create or update the quiz.
 - `dropped_count`: generated questions that failed validation and were removed. If none are valid, the Generation fails.
@@ -545,8 +545,10 @@ Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=
 | `GENERATION_ALREADY_PENDING` | 409 | User already has a Generation running |
 | `STUDY_NOTES_REQUIRED` | 400 | Empty Study Notes |
 | `STUDY_NOTES_TOO_LARGE` | 400 | Study Notes over `GENERATION_MAX_NOTES_BYTES` (after removing images) |
+| `GENERATION_INPUT_TOO_LARGE` | 400 | Study Notes, focus and the question being replaced are over `GENERATION_MAX_INPUT_BYTES` on their own. Otherwise the oldest existing questions are left out to fit, liked ones last |
+| `INVALID_QUESTION`, `TOO_MANY_ALTERNATIVE_QUESTIONS`, `TOO_MANY_EXTRA_WRONG_ANSWERS`, `OPTION_WORDINGS_LENGTH` | 400 | The `question` to regenerate is over the [question limits](quiz-schema.md#limits) |
 | `INVALID_QUESTION_COUNT` | 400 | `question_count` not between 1 and `GENERATION_MAX_QUESTIONS` |
-| `GENERATION_QUOTA_EXCEEDED` | 429 | Requested questions exceed what's left of the daily quota (sum over non-failed Generations in the last 24 hours; admins unlimited) |
+| `GENERATION_QUOTA_EXCEEDED` | 429 | Requested questions exceed what's left of the daily quota (sum over counted Generations in the last 24 hours; admins unlimited) |
 | `NOT_QUIZ_OWNER` | 403 | `quiz_id` belongs to someone else |
 | `QUIZ_HAS_NO_STUDY_NOTES` | 400 | The quiz was built by hand or imported |
 
@@ -562,7 +564,7 @@ curl http://localhost:8080/api/v1/generations/quota \
 {"unlimited": false, "limit": 100, "used": 40, "remaining": 60, "next_available_at": "2026-12-11T09:30:00Z"}
 ```
 
-- The quota is a rolling 24-hour window over non-failed Generations, saved or not, discarded ones included. `next_available_at` is when the oldest counted Generation leaves the window, freeing its questions; it is omitted when nothing is used.
+- The quota is a rolling 24-hour window over counted Generations (completed ones, and failed ones the Provider replied to), saved or not, discarded ones included. `next_available_at` is when the oldest counted Generation leaves the window, freeing its questions; it is omitted when nothing is used.
 - Admins get `{"unlimited": true}` with no other fields.
 - Refused with `GENERATION_DISABLED` or `GENERATION_NOT_ALLOWED`, like `POST /generations`.
 

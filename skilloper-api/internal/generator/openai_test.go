@@ -3,6 +3,7 @@ package generator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,8 +36,13 @@ func fakeOpenAI(t *testing.T, status int, reply string) (*httptest.Server, *capt
 }
 
 func chatReply(content string) string {
+	return chatReplyWith(content, "stop")
+}
+
+func chatReplyWith(content, finishReason string) string {
 	b, _ := json.Marshal(map[string]any{
-		"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": content}}},
+		"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": content}, "finish_reason": finishReason}},
+		"usage":   map[string]any{"prompt_tokens": 120, "completion_tokens": 45},
 	})
 	return string(b)
 }
@@ -138,23 +144,74 @@ func TestOpenAIParsesStructuredReply(t *testing.T) {
 	}
 }
 
-func TestOpenAIErrors(t *testing.T) {
+func TestOpenAIErrorsTellWhetherTheProviderReplied(t *testing.T) {
 	cases := map[string]struct {
-		status int
-		reply  string
+		status  int
+		reply   string
+		replied bool
 	}{
-		"http error":        {http.StatusUnauthorized, `{"error": {"message": "bad key"}}`},
-		"refusal":           {http.StatusOK, `{"choices": [{"message": {"refusal": "I can't help with that"}}]}`},
-		"no choices":        {http.StatusOK, `{"choices": []}`},
-		"malformed content": {http.StatusOK, chatReply("not json")},
+		"auth error":        {http.StatusUnauthorized, `{"error": {"message": "bad key"}}`, false},
+		"server error":      {http.StatusInternalServerError, `{"error": {"message": "boom"}}`, false},
+		"overloaded":        {http.StatusServiceUnavailable, `{"error": {"message": "overloaded"}}`, false},
+		"refusal":           {http.StatusOK, `{"choices": [{"message": {"refusal": "I can't help with that"}}], "usage": {"prompt_tokens": 120, "completion_tokens": 45}}`, true},
+		"no choices":        {http.StatusOK, `{"choices": [], "usage": {"prompt_tokens": 120, "completion_tokens": 45}}`, true},
+		"malformed content": {http.StatusOK, chatReply("not json"), true},
+		"output limit":      {http.StatusOK, chatReplyWith(`{"questions": [`, "length"), true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			srv, _ := fakeOpenAI(t, tc.status, tc.reply)
 			_, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
-			if err == nil {
-				t.Fatal("expected an error")
-			}
+			assertReplied(t, err, tc.replied, Usage{InputTokens: 120, OutputTokens: 45})
 		})
+	}
+
+	t.Run("connection error", func(t *testing.T) {
+		srv, _ := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
+		srv.Close()
+		_, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n"})
+		assertReplied(t, err, false, Usage{})
+	})
+}
+
+func assertReplied(t *testing.T, err error, replied bool, usage Usage) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	var replyErr *ReplyError
+	if errors.As(err, &replyErr) != replied {
+		t.Fatalf("expected replied=%v, got %T: %v", replied, err, err)
+	}
+	if replied && replyErr.Usage != usage {
+		t.Errorf("expected usage %+v, got %+v", usage, replyErr.Usage)
+	}
+}
+
+func TestOpenAIReportsTokenUsage(t *testing.T) {
+	srv, _ := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
+	result, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Usage != (Usage{InputTokens: 120, OutputTokens: 45}) {
+		t.Errorf("unexpected usage: %+v", result.Usage)
+	}
+}
+
+func TestOpenAIOutputLimitScalesWithQuestionCount(t *testing.T) {
+	limit := func(count int) float64 {
+		srv, captured := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
+		if _, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: count}}); err != nil {
+			t.Fatal(err)
+		}
+		return captured.Body["max_completion_tokens"].(float64)
+	}
+	one, five, many := limit(1), limit(5), limit(100)
+	if one < 2500 || one > 6000 || five-one != 4*2500 {
+		t.Errorf("expected about 2,500 tokens per question plus a margin, got %v for 1 and %v for 5", one, five)
+	}
+	if many > 64000 {
+		t.Errorf("output limit must be capped, got %v", many)
 	}
 }

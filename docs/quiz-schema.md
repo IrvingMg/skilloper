@@ -124,7 +124,7 @@ The internal API format with 0-based indexing. Used by the UI wizard and API con
 | Limit | Value | Description |
 |-------|-------|-------------|
 | Max file size | 10 MB | Maximum upload size for import |
-| Max questions | 500 | Maximum questions per quiz |
+| Max questions | 100 | Maximum questions per quiz |
 | Max options | 8 | Maximum answer options per question |
 | Min options | 2 | Minimum answer options per question |
 | Max title length | 255 | Maximum characters for title |

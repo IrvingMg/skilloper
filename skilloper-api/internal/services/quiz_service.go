@@ -731,6 +731,23 @@ func normalizeRating(rating *string, reason *string) (*string, *string, error) {
 	return rating, reason, nil
 }
 
+// checkVarietyLimits checks the alternative wordings and extra wrong answers against the per-question limits.
+func checkVarietyLimits(qReq models.QuestionRequest, index int) error {
+	if len(qReq.AlternativeQuestions) > models.MaxAlternativeQuestions {
+		return apperrors.NewValidationError("TOO_MANY_ALTERNATIVE_QUESTIONS",
+			fmt.Sprintf("Question %d has %d alternative questions, maximum is %d", index+1, len(qReq.AlternativeQuestions), models.MaxAlternativeQuestions))
+	}
+	if len(qReq.ExtraWrongAnswers) > models.MaxExtraWrongAnswers {
+		return apperrors.NewValidationError("TOO_MANY_EXTRA_WRONG_ANSWERS",
+			fmt.Sprintf("Question %d has %d extra wrong answers, maximum is %d", index+1, len(qReq.ExtraWrongAnswers), models.MaxExtraWrongAnswers))
+	}
+	if len(qReq.OptionWordings) > len(qReq.Options) {
+		return apperrors.NewValidationError("OPTION_WORDINGS_LENGTH",
+			fmt.Sprintf("option_wordings has %d entries but only %d options exist", len(qReq.OptionWordings), len(qReq.Options)))
+	}
+	return nil
+}
+
 func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptions int) (*validatedQuestion, error) {
 	if qReq.Question == "" {
 		return nil, apperrors.NewValidationError(apperrors.ErrQuestionTextRequired.Code,
@@ -757,13 +774,8 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 			fmt.Sprintf("Question has %d options but quiz max_options is %d", len(qReq.Options), maxOptions))
 	}
 
-	if len(qReq.AlternativeQuestions) > models.MaxAlternativeQuestions {
-		return nil, apperrors.NewValidationError("TOO_MANY_ALTERNATIVE_QUESTIONS",
-			fmt.Sprintf("Question %d has %d alternative questions, maximum is %d", index+1, len(qReq.AlternativeQuestions), models.MaxAlternativeQuestions))
-	}
-	if len(qReq.ExtraWrongAnswers) > models.MaxExtraWrongAnswers {
-		return nil, apperrors.NewValidationError("TOO_MANY_EXTRA_WRONG_ANSWERS",
-			fmt.Sprintf("Question %d has %d extra wrong answers, maximum is %d", index+1, len(qReq.ExtraWrongAnswers), models.MaxExtraWrongAnswers))
+	if err := checkVarietyLimits(qReq, index); err != nil {
+		return nil, err
 	}
 
 	optionBytes, err := json.Marshal(qReq.Options)
@@ -797,10 +809,6 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 	}
 
 	if len(qReq.OptionWordings) > 0 {
-		if len(qReq.OptionWordings) > len(qReq.Options) {
-			return nil, apperrors.NewValidationError("OPTION_WORDINGS_LENGTH",
-				fmt.Sprintf("option_wordings has %d entries but only %d options exist", len(qReq.OptionWordings), len(qReq.Options)))
-		}
 		b, err := json.Marshal(qReq.OptionWordings)
 		if err != nil {
 			return nil, apperrors.ErrInvalidOptionsFormat

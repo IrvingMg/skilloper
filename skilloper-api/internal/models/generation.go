@@ -34,10 +34,14 @@ type Generation struct {
 	ImagesStripped bool   `gorm:"not null;default:false"`
 	Saved          bool   `gorm:"not null;default:false"`
 	// Generations from before Providers were recorded could only have used OpenAI.
-	Provider  string `gorm:"not null;default:'openai'"`
-	Model     string
-	CreatedAt time.Time `gorm:"index"`
-	UpdatedAt time.Time
+	Provider string `gorm:"not null;default:'openai'"`
+	Model    string
+	// Counted marks a failed Generation that still counts against the Quota because the Provider replied.
+	Counted      bool      `gorm:"not null;default:false"`
+	InputTokens  int       `gorm:"not null;default:0"`
+	OutputTokens int       `gorm:"not null;default:0"`
+	CreatedAt    time.Time `gorm:"index"`
+	UpdatedAt    time.Time
 	// DeletedAt marks a discarded Generation, kept until cleanup so it still counts against the quota.
 	DeletedAt gorm.DeletedAt `gorm:"index"`
 }

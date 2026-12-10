@@ -9,7 +9,12 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
-const anthropicMaxTokens = 64000
+const (
+	anthropicTokensPerQuestion = 2500
+	// The margin also leaves room for thinking.
+	anthropicTokensMargin = 8000
+	anthropicMaxTokens    = 64000
+)
 
 // Anthropic generates questions with the Claude Messages API and structured output.
 type Anthropic struct {
@@ -35,7 +40,7 @@ func NewAnthropic(apiKey, model string, opts ...AnthropicOption) *Anthropic {
 func (a *Anthropic) Generate(ctx context.Context, in Input) (*Result, error) {
 	stream := a.client.Beta.Messages.NewStreaming(ctx, anthropic.BetaMessageNewParams{
 		Model:     a.model,
-		MaxTokens: anthropicMaxTokens,
+		MaxTokens: int64(outputTokenLimit(in.Settings.QuestionCount, anthropicTokensPerQuestion, anthropicTokensMargin, anthropicMaxTokens)),
 		System:    []anthropic.BetaTextBlockParam{{Text: systemPrompt}},
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(userMessage(in)))},
 		OutputConfig: anthropic.BetaOutputConfigParam{
@@ -47,30 +52,41 @@ func (a *Anthropic) Generate(ctx context.Context, in Input) (*Result, error) {
 	})
 
 	message := anthropic.BetaMessage{}
+	replied := false
 	for stream.Next() {
+		replied = true
 		if err := message.Accumulate(stream.Current()); err != nil {
-			return nil, fmt.Errorf("invalid anthropic stream: %w", err)
+			return nil, &ReplyError{Err: fmt.Errorf("invalid anthropic stream: %w", err), Usage: anthropicUsage(message)}
 		}
 	}
+	afterReply := func(err error) error { return &ReplyError{Err: err, Usage: anthropicUsage(message)} }
 	if err := stream.Err(); err != nil {
-		return nil, fmt.Errorf("anthropic request failed: %w", err)
+		err = fmt.Errorf("anthropic request failed: %w", err)
+		if replied {
+			return nil, afterReply(err)
+		}
+		return nil, err
 	}
 
 	switch message.StopReason {
 	case anthropic.BetaStopReasonRefusal:
-		return nil, fmt.Errorf("anthropic refused (%s): %s", message.StopDetails.Category, message.StopDetails.Explanation)
+		return nil, afterReply(fmt.Errorf("anthropic refused (%s): %s", message.StopDetails.Category, message.StopDetails.Explanation))
 	case anthropic.BetaStopReasonMaxTokens:
-		return nil, errors.New("anthropic reply hit max_tokens")
+		return nil, afterReply(errors.New("anthropic reply hit max_tokens"))
 	}
 
 	for _, block := range message.Content {
 		if text, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
 			questions, err := decodeQuestions(text.Text)
 			if err != nil {
-				return nil, err
+				return nil, afterReply(err)
 			}
-			return &Result{Questions: questions, Model: message.Model}, nil
+			return &Result{Questions: questions, Model: message.Model, Usage: anthropicUsage(message)}, nil
 		}
 	}
-	return nil, errors.New("anthropic reply had no text")
+	return nil, afterReply(errors.New("anthropic reply had no text"))
+}
+
+func anthropicUsage(m anthropic.BetaMessage) Usage {
+	return Usage{InputTokens: int(m.Usage.InputTokens), OutputTokens: int(m.Usage.OutputTokens)}
 }

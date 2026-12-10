@@ -76,8 +76,11 @@ Off by default. When on, Study Notes are sent to the chosen provider. The server
 | `GENERATION_API_KEY` | - | API key for the chosen provider |
 | `GENERATION_MODEL` | `claude-opus-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) | Model to use, see below |
 | `GENERATION_DAILY_QUESTION_QUOTA` | `100` | Questions per user per 24 hours (admins are unlimited) |
-| `GENERATION_MAX_NOTES_BYTES` | `102400` | Study Notes size limit (100 KB) |
+| `GENERATION_MAX_NOTES_BYTES` | `102400` | Study Notes size limit for a new quiz (100 KB) |
+| `GENERATION_MAX_INPUT_BYTES` | `153600` | Size limit of everything sent to the provider in one Generation (150 KB): Study Notes, focus, the question being replaced and existing questions. Older existing questions are left out to stay under it |
 | `GENERATION_MAX_QUESTIONS` | `30` | Max questions per Generation |
+
+**Set a spending limit:** set a monthly spending limit on the provider account that owns `GENERATION_API_KEY`. It is the only cap on admins' Generations, and the backstop against a leaked key or a counting bug.
 
 **Choosing a model:** the model must support structured output (JSON schema), and Anthropic models must also support the `effort` setting. List the models your key can use, then set `GENERATION_MODEL` to an `id` from the list.
 
