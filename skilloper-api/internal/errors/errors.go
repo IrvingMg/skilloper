@@ -440,10 +440,10 @@ var (
 		Message: "study notes are required",
 	}
 
-	ErrQuizHasNoStudyNotes = &AppError{
+	ErrInvalidGenerationKind = &AppError{
 		Type:    ErrTypeValidation,
-		Code:    "QUIZ_HAS_NO_STUDY_NOTES",
-		Message: "this quiz has no study notes to generate from",
+		Code:    "INVALID_GENERATION_KIND",
+		Message: "kind must be 'new', 'more' or 'regenerate'",
 	}
 
 	ErrGenerationNotCompleted = &AppError{

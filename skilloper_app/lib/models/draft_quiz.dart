@@ -259,9 +259,6 @@ class DraftQuiz {
   /// The new-quiz Generation this Draft came from (create only).
   int? generationId;
 
-  /// Whether the saved quiz has Study Notes to generate from.
-  bool hasStudyNotes;
-
   DraftQuiz({
     this.id,
     this.title = '',
@@ -270,7 +267,6 @@ class DraftQuiz {
     this.maxOptions = 4,
     this.collectionId,
     this.generationId,
-    this.hasStudyNotes = false,
     List<DraftQuestion>? questions,
   }) : questions = questions ?? [];
 
@@ -299,7 +295,6 @@ class DraftQuiz {
     description = q.description;
     type = q.type;
     maxOptions = q.maxOptions;
-    hasStudyNotes = q.hasStudyNotes;
     questions = q.questions.map(DraftQuestion.fromQuestion).toList();
   }
 
@@ -334,6 +329,54 @@ class DraftQuiz {
     }
     questions[index] = edited;
   }
+
+  /// The `POST /generations` body for "generate more" from this Draft's current questions.
+  Map<String, dynamic> generateMoreRequest({
+    required String studyNotes,
+    required int count,
+    String focus = '',
+  }) {
+    return {
+      'kind': 'more',
+      ..._followUpBase(studyNotes),
+      'question_count': count,
+      if (focus.isNotEmpty) 'focus': focus,
+    };
+  }
+
+  /// The `POST /generations` body for regenerating the question at [index].
+  Map<String, dynamic> regenerateRequest(
+    int index, {
+    required String studyNotes,
+    String reason = '',
+  }) {
+    final question = questions[index];
+    final content = question.isValid
+        ? question.toJson()
+        : {
+            'question': question.question,
+            'options': question.options
+                .where((o) => o.trim().isNotEmpty)
+                .toList(),
+            'correct_answers': <int>[],
+          };
+    return {
+      'kind': 'regenerate',
+      ..._followUpBase(studyNotes),
+      'question': content,
+      if (reason.isNotEmpty) 'reason': reason,
+    };
+  }
+
+  /// Unfinished questions are left out: the server refuses them.
+  Map<String, dynamic> _followUpBase(String studyNotes) => {
+    'study_notes': studyNotes,
+    'max_options': maxOptions,
+    'questions': questions
+        .where((q) => q.isValid)
+        .map((q) => q.toJson())
+        .toList(),
+  };
 
   bool get isValid {
     if (title.trim().isEmpty) return false;
@@ -398,7 +441,6 @@ class DraftQuiz {
     maxOptions = 4;
     collectionId = null;
     generationId = null;
-    hasStudyNotes = false;
     questions.clear();
   }
 }

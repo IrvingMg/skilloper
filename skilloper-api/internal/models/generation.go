@@ -21,8 +21,6 @@ type Generation struct {
 	ID             uint   `gorm:"primaryKey"`
 	UserID         uint   `gorm:"not null;index"`
 	Kind           string `gorm:"not null"`
-	QuizID         *uint
-	StudyNotes     string `gorm:"type:text"` // snapshot, for kind "new" only
 	QuestionCount  int    `gorm:"not null"`
 	MaxOptions     int    `gorm:"not null"`
 	Focus          string
@@ -52,19 +50,20 @@ type CreateGenerationRequest struct {
 	Description string `json:"description,omitempty"`
 	Type        string `json:"type,omitempty"`
 
-	StudyNotes    *string          `json:"study_notes,omitempty"`
-	QuizID        *uint            `json:"quiz_id,omitempty"`
-	QuestionCount int              `json:"question_count"`
-	Focus         string           `json:"focus,omitempty"`
-	MaxOptions    int              `json:"max_options,omitempty"`
-	Question      *QuestionRequest `json:"question,omitempty"`
-	Reason        string           `json:"reason,omitempty"`
+	Kind          string  `json:"kind"`
+	StudyNotes    *string `json:"study_notes,omitempty"`
+	QuestionCount int     `json:"question_count"`
+	Focus         string  `json:"focus,omitempty"`
+	MaxOptions    int     `json:"max_options,omitempty"`
+	// Questions are the Draft's current questions, for more and regenerate.
+	Questions []QuestionRequest `json:"questions,omitempty"`
+	Question  *QuestionRequest  `json:"question,omitempty"`
+	Reason    string            `json:"reason,omitempty"`
 }
 
 type GenerationResponse struct {
 	ID             uint               `json:"id"`
 	Kind           string             `json:"kind"`
-	QuizID         *uint              `json:"quiz_id,omitempty"`
 	Status         string             `json:"status"`
 	Error          string             `json:"error,omitempty"`
 	Draft          *DraftQuizResponse `json:"draft,omitempty"`

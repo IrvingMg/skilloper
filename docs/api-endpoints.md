@@ -473,7 +473,7 @@ curl -X POST http://localhost:8080/api/v1/quizzes \
 ```
 
 - `collection_id` (optional): put the new quiz in one of your collections.
-- `generation_id` (optional): the completed `new` Generation the Draft came from. Its Study Notes are copied onto the quiz (enabling "generate more" and "regenerate"), and the Generation is marked `saved`. Errors: `GENERATION_NOT_FOUND`, `GENERATION_NOT_COMPLETED`, `GENERATION_ALREADY_SAVED`.
+- `generation_id` (optional): the completed `new` Generation the Draft came from. It is marked `saved` so Resume no longer offers it; nothing is copied from it. Errors: `GENERATION_NOT_FOUND`, `GENERATION_NOT_COMPLETED`, `GENERATION_ALREADY_SAVED`.
 
 Ratings sent on create are ignored.
 
@@ -506,7 +506,7 @@ curl http://localhost:8080/api/v1/quizzes/1 \
   -H "Authorization: Bearer <token>"
 ```
 
-Each question includes its `rating` (`"up"`, `"down"` or `null`). The edit view (`?view=edit`) also returns `rating_reason` per question and `has_study_notes` for the quiz.
+Each question includes its `rating` (`"up"`, `"down"` or `null`). The edit view (`?view=edit`) also returns `rating_reason` per question.
 
 ### Update Quiz
 ```bash
@@ -538,21 +538,26 @@ Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answ
 
 ### Generate a Quiz from Study Notes
 
-Requires `GENERATION_ENABLED=true` and the Premium Plan (admins, or users an admin set to Premium with `PATCH /users/{id}`). Study Notes are sent to the Provider set by `GENERATION_PROVIDER` (OpenAI or Anthropic).
+Requires `GENERATION_ENABLED=true` and the Premium Plan (admins, or users an admin set to Premium with `PATCH /users/{id}`). Study Notes are sent to the Provider set by `GENERATION_PROVIDER` (OpenAI or Anthropic). Skilloper doesn't store them: every Generation carries them in `study_notes`, and the server holds them only in memory while the Provider call runs.
 
 ```bash
 # New quiz
 curl -X POST http://localhost:8080/api/v1/generations \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"title": "Networking", "type": "practice", "study_notes": "# TCP\n...", "question_count": 10, "focus": "only chapter 3", "max_options": 4}'
+  -d '{"kind": "new", "title": "Networking", "type": "practice", "study_notes": "# TCP\n...", "question_count": 10, "focus": "only chapter 3", "max_options": 4}'
 
-# More questions for a quiz that has Study Notes
-  -d '{"quiz_id": 5, "question_count": 5, "focus": "handshakes"}'
+# More questions for a Draft (saved or not), from its current questions
+  -d '{"kind": "more", "study_notes": "# TCP\n...", "max_options": 4, "question_count": 5, "focus": "handshakes",
+       "questions": [{"question": "...", "options": ["a", "b"], "correct_answers": [0], "rating": "up"}]}'
 
 # Replace one question (send its current content, internal format)
-  -d '{"quiz_id": 5, "question": {"question": "...", "options": ["a", "b"], "correct_answers": [0]}, "reason": "unclear"}'
+  -d '{"kind": "regenerate", "study_notes": "# TCP\n...", "max_options": 4, "questions": [...],
+       "question": {"question": "...", "options": ["a", "b"], "correct_answers": [0]}, "reason": "unclear"}'
 ```
+
+- `kind` is required: `new`, `more` or `regenerate` (`INVALID_GENERATION_KIND`).
+- `questions` (more and regenerate) are the Draft's current questions in the internal format, each with its `rating` as `PUT /quizzes/{id}` takes it. Questions rated `up` are sent to the Provider as liked examples, the rest as questions to avoid. It may be empty, and holds at most 100 questions (`TOO_MANY_QUESTIONS`).
 
 **Response (`202`):** `{"id": 12, "kind": "new", "status": "pending", ...}`
 
@@ -573,11 +578,11 @@ Poll `GET /generations/12`:
 
 - `status`: `pending`, `completed` or `failed` (with `error`). A failed Generation counts against the quota if the Provider replied (no valid questions, output limit reached, refusal). It doesn't if no reply arrived (network error, Provider outage, server restart).
 - For a new quiz, the optional `title`, `description` and `type` are kept in the Draft so the app can resume it. `focus` and `reason` are limited to 500 characters (`FOCUS_TOO_LONG`, `REASON_TOO_LONG`).
-- `draft`: same shape as the dry-run response. Nothing is saved until you create or update the quiz.
+- `draft`: same shape as the dry-run response. Nothing is saved until you create or update the quiz. For more and regenerate, only `max_options` and `questions` are filled.
 - `dropped_count`: generated questions that failed validation and were removed. If none are valid, the Generation fails.
 - `images_stripped`: Markdown/HTML images and base64 data URIs were removed from the Study Notes; only text is used.
 
-Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=completed&saved=false` (the list omits drafts; fetch one by ID) and discard one with `DELETE /generations/{id}` (refused with `GENERATION_PENDING` while running). Discarding clears the Study Notes and Draft and hides the Generation, but its questions still count against the daily quota.
+Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=completed&saved=false` (the list omits drafts; fetch one by ID) and discard one with `DELETE /generations/{id}` (refused with `GENERATION_PENDING` while running). Discarding clears the Draft and hides the Generation, but its questions still count against the daily quota.
 
 **Rules checked on create:**
 
@@ -589,11 +594,11 @@ Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=
 | `STUDY_NOTES_REQUIRED` | 400 | Empty Study Notes |
 | `STUDY_NOTES_TOO_LARGE` | 400 | Study Notes over `GENERATION_MAX_NOTES_BYTES` (after removing images) |
 | `GENERATION_INPUT_TOO_LARGE` | 400 | Study Notes, focus and the question being replaced are over `GENERATION_MAX_INPUT_BYTES` on their own. Otherwise the oldest existing questions are left out to fit, liked ones last |
-| `INVALID_QUESTION`, `TOO_MANY_ALTERNATIVE_QUESTIONS`, `TOO_MANY_EXTRA_WRONG_ANSWERS`, `OPTION_WORDINGS_LENGTH` | 400 | The `question` to regenerate is over the [question limits](quiz-schema.md#limits) |
+| `INVALID_GENERATION_KIND` | 400 | `kind` missing or not `new`, `more` or `regenerate` |
+| `INVALID_QUESTION`, `TOO_MANY_ALTERNATIVE_QUESTIONS`, `TOO_MANY_EXTRA_WRONG_ANSWERS`, `OPTION_WORDINGS_LENGTH` | 400 | The `question` to regenerate or one of `questions` is over the [question limits](quiz-schema.md#limits) |
+| `TOO_MANY_QUESTIONS` | 400 | `questions` holds more than the per-quiz limit |
 | `INVALID_QUESTION_COUNT` | 400 | `question_count` not between 1 and `GENERATION_MAX_QUESTIONS` |
 | `GENERATION_QUOTA_EXCEEDED` | 429 | Requested questions exceed what's left of the daily quota (sum over counted Generations in the last 24 hours; admins unlimited) |
-| `NOT_QUIZ_OWNER` | 403 | `quiz_id` belongs to someone else |
-| `QUIZ_HAS_NO_STUDY_NOTES` | 400 | The quiz was built by hand or imported |
 
 Generations interrupted by a server restart are marked failed at startup. Generations older than 7 days are deleted.
 
@@ -994,7 +999,7 @@ The API returns structured error responses:
 | `INVALID_RATING` | Rating is not `up` or `down` |
 | `GENERATION_NOT_FOUND` | Generation doesn't exist or isn't yours |
 | `TOO_MANY_ALTERNATIVE_QUESTIONS` / `TOO_MANY_EXTRA_WRONG_ANSWERS` / `TOO_MANY_QUESTIONS` | A limit from [quiz-schema.md](quiz-schema.md#limits) was exceeded |
-| `GENERATION_*`, `STUDY_NOTES_*`, `QUIZ_HAS_NO_STUDY_NOTES` | See [Generate a Quiz from Study Notes](#generate-a-quiz-from-study-notes) |
+| `GENERATION_*`, `STUDY_NOTES_*` | See [Generate a Quiz from Study Notes](#generate-a-quiz-from-study-notes) |
 
 ### HTTP Status Codes
 

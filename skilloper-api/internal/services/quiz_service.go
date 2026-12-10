@@ -300,7 +300,6 @@ func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models
 			if gen, err = savableGeneration(tx, *req.GenerationID, userID); err != nil {
 				return err
 			}
-			quiz.StudyNotes = &gen.StudyNotes
 		}
 		if err := tx.Create(quiz).Error; err != nil {
 			return apperrors.ErrCreateQuizFailed
@@ -927,7 +926,6 @@ func (s *QuizService) convertToResponseWithAnswers(q models.Quiz) models.QuizRes
 	}
 
 	resp := models.QuizResponseWithAnswers{}
-	resp.HasStudyNotes = q.StudyNotes != nil && *q.StudyNotes != ""
 	resp.ID = q.ID
 	resp.Title = q.Title
 	resp.Description = q.Description
@@ -989,20 +987,4 @@ func (s *QuizService) ClearRating(quizID, questionID, userID uint) error {
 		return apperrors.ErrUpdateRatingFailed
 	}
 	return nil
-}
-
-// toSimplified renders a stored question in the simple import format the generator speaks.
-func (s *QuizService) toSimplified(q models.Question) models.SimplifiedQuestion {
-	return models.SimplifiedQuestion{
-		Question:             q.QuestionText,
-		QuestionType:         q.QuestionType,
-		AlternativeQuestions: s.parseStringArrayJSON(q.AlternativeQuestions),
-		Options:              s.parseStringArrayJSON(q.Options),
-		ExtraWrongAnswers:    s.parseStringArrayJSON(q.ExtraWrongAnswers),
-		Answer:               oneBasedAnswers(s.parseCorrectAnswersJSON(q.CorrectAnswers)),
-		OptionWordings:       s.parse2DStringArrayJSON(q.OptionWordings),
-		Explanation:          q.Explanation,
-		Code:                 q.Code,
-		Language:             q.Language,
-	}
 }

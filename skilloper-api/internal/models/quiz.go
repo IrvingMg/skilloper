@@ -26,7 +26,6 @@ type Quiz struct {
 	Description  string     `json:"description"`
 	Type         string     `json:"type" gorm:"not null;default:'practice'"` // "practice" or "exam"
 	MaxOptions   int        `json:"max_options" gorm:"not null;default:4"`   // Maximum options per question
-	StudyNotes   *string    `json:"-" gorm:"type:text"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 	Questions    []Question `json:"questions" gorm:"foreignKey:QuizID"`
@@ -237,8 +236,7 @@ type QuizResponse struct {
 // QuizResponseWithAnswers includes correct answers (for edit mode)
 type QuizResponseWithAnswers struct {
 	quizResponseBase
-	HasStudyNotes bool                          `json:"has_study_notes"`
-	Questions     []QuestionResponseWithAnswers `json:"questions"`
+	Questions []QuestionResponseWithAnswers `json:"questions"`
 }
 
 type SetRatingRequest struct {

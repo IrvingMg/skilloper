@@ -24,6 +24,13 @@ final _imagePatterns = [
 String _withoutImages(String text) =>
     _imagePatterns.fold(text, (t, p) => t.replaceAll(p, ''));
 
+int _notesBytes(String text) => utf8.encode(_withoutImages(text)).length;
+
+/// Whether [text] can be sent as Study Notes: not blank and within the size limit.
+bool studyNotesUsable(String text) =>
+    text.trim().isNotEmpty &&
+    _notesBytes(text) <= GenerationLimits.maxNotesBytes;
+
 /// Study Notes input for generating a new quiz: paste or upload, size, count and focus.
 class StudyNotesStep extends StatefulWidget {
   final TextEditingController studyNotesController;
@@ -82,47 +89,8 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
 
   void _refresh() => setState(() {});
 
-  int get _bytes =>
-      utf8.encode(_withoutImages(widget.studyNotesController.text)).length;
-  bool get _tooLarge => _bytes > GenerationLimits.maxNotesBytes;
-  bool get _hasNotes => widget.studyNotesController.text.trim().isNotEmpty;
-
-  Future<void> _upload() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: GenerationLimits.studyNotesExtensions,
-      );
-      final file = result?.files.single;
-      if (file == null || file.bytes == null) return;
-
-      final ext = file.name.contains('.')
-          ? file.name.split('.').last.toLowerCase()
-          : '';
-      if (!GenerationLimits.studyNotesExtensions.contains(ext)) {
-        if (mounted) {
-          showErrorSnackBar(context, 'Please choose a .md or .txt file');
-        }
-        return;
-      }
-      widget.studyNotesController.text = utf8.decode(
-        file.bytes!,
-        allowMalformed: true,
-      );
-    } on Exception catch (e) {
-      if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final kb = (_bytes / 1024).toStringAsFixed(1);
-    const limitKb = GenerationLimits.maxNotesBytes ~/ 1024;
-    final pages = (_bytes / GenerationLimits.bytesPerPage).ceil();
-    final hasImages = _imagePatterns.any(
-      (p) => p.hasMatch(widget.studyNotesController.text),
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -131,51 +99,10 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Paste your Study Notes or upload a .md or .txt file. Questions will use only facts from them.',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            OutlinedButton.icon(
-              onPressed: widget.isGenerating ? null : _upload,
-              icon: const Icon(Icons.upload_file),
-              label: const Text('Upload file'),
-            ),
-            const Spacer(),
-            Text(
-              '$kb KB of $limitKb KB · ~$pages ${pages == 1 ? 'page' : 'pages'}',
-              style: TextStyle(
-                fontSize: 12,
-                color: _tooLarge ? AppColors.error : AppColors.textSecondary,
-                fontWeight: _tooLarge ? FontWeight.w600 : FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextField(
+        StudyNotesInput(
           controller: widget.studyNotesController,
           enabled: !widget.isGenerating,
-          maxLines: 14,
-          minLines: 8,
-          decoration: InputDecoration(
-            hintText: 'Paste your Study Notes here',
-            border: const OutlineInputBorder(),
-            errorText: _tooLarge
-                ? 'Your Study Notes are over the $limitKb KB limit. Shorten them to continue.'
-                : null,
-          ),
         ),
-        if (hasImages) ...[
-          const SizedBox(height: 8),
-          const _Notice(
-            icon: Icons.image_not_supported_outlined,
-            text:
-                'Images will be removed: only the text of your Study Notes is used.',
-          ),
-        ],
         const SizedBox(height: 24),
         const Text(
           'Number of questions',
@@ -200,12 +127,6 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
             border: OutlineInputBorder(),
           ),
         ),
-        const SizedBox(height: 8),
-        _Notice(
-          icon: Icons.privacy_tip_outlined,
-          text:
-              'Your Study Notes are sent to ${AuthService().currentUser?.generationProvider ?? 'the AI provider'} to write the questions, and are kept with the quiz when you save it.',
-        ),
         const SizedBox(height: 24),
         if (widget.isGenerating)
           const _GeneratingIndicator()
@@ -222,8 +143,7 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
             width: double.infinity,
             child: ElevatedButton.icon(
               onPressed:
-                  _hasNotes &&
-                      !_tooLarge &&
+                  studyNotesUsable(widget.studyNotesController.text) &&
                       (_quota?.allows(widget.questionCount) ?? true)
                   ? widget.onGenerate
                   : null,
@@ -236,6 +156,198 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Paste or upload Study Notes, with their size and where they are sent.
+class StudyNotesInput extends StatefulWidget {
+  final TextEditingController controller;
+  final bool enabled;
+
+  const StudyNotesInput({
+    required this.controller,
+    this.enabled = true,
+    super.key,
+  });
+
+  @override
+  State<StudyNotesInput> createState() => _StudyNotesInputState();
+}
+
+class _StudyNotesInputState extends State<StudyNotesInput> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() => setState(() {});
+
+  int get _bytes => _notesBytes(widget.controller.text);
+  bool get _tooLarge => _bytes > GenerationLimits.maxNotesBytes;
+
+  Future<void> _upload() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: GenerationLimits.studyNotesExtensions,
+      );
+      final file = result?.files.single;
+      if (file == null || file.bytes == null) return;
+
+      final ext = file.name.contains('.')
+          ? file.name.split('.').last.toLowerCase()
+          : '';
+      if (!GenerationLimits.studyNotesExtensions.contains(ext)) {
+        if (mounted) {
+          showErrorSnackBar(context, 'Please choose a .md or .txt file');
+        }
+        return;
+      }
+      widget.controller.text = utf8.decode(file.bytes!, allowMalformed: true);
+    } on Exception catch (e) {
+      if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = (_bytes / 1024).toStringAsFixed(1);
+    const limitKb = GenerationLimits.maxNotesBytes ~/ 1024;
+    final pages = (_bytes / GenerationLimits.bytesPerPage).ceil();
+    final hasImages = _imagePatterns.any(
+      (p) => p.hasMatch(widget.controller.text),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Paste your Study Notes or upload a .md or .txt file. Questions will use only facts from them.',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed: widget.enabled ? _upload : null,
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Upload file'),
+            ),
+            const Spacer(),
+            Text(
+              '$kb KB of $limitKb KB · ~$pages ${pages == 1 ? 'page' : 'pages'}',
+              style: TextStyle(
+                fontSize: 12,
+                color: _tooLarge ? AppColors.error : AppColors.textSecondary,
+                fontWeight: _tooLarge ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: widget.controller,
+          enabled: widget.enabled,
+          maxLines: 14,
+          minLines: 8,
+          decoration: InputDecoration(
+            hintText: 'Paste your Study Notes here',
+            border: const OutlineInputBorder(),
+            errorText: _tooLarge
+                ? 'Your Study Notes are over the $limitKb KB limit. Shorten them to continue.'
+                : null,
+          ),
+        ),
+        if (hasImages) ...[
+          const SizedBox(height: 8),
+          const _Notice(
+            icon: Icons.image_not_supported_outlined,
+            text:
+                'Images will be removed: only the text of your Study Notes is used.',
+          ),
+        ],
+        const SizedBox(height: 8),
+        _Notice(
+          icon: Icons.privacy_tip_outlined,
+          text:
+              "Your notes are sent to ${AuthService().currentUser?.generationProvider ?? 'the AI provider'} to write the questions. Skilloper doesn't store them.",
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks for Study Notes before a follow-up Generation; returns them, or null if cancelled.
+Future<String?> showStudyNotesDialog(BuildContext context) {
+  return showDialog<String>(
+    context: context,
+    builder: (context) => const _StudyNotesDialog(),
+  );
+}
+
+class _StudyNotesDialog extends StatefulWidget {
+  const _StudyNotesDialog();
+
+  @override
+  State<_StudyNotesDialog> createState() => _StudyNotesDialogState();
+}
+
+class _StudyNotesDialogState extends State<_StudyNotesDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Your Study Notes'),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'New questions are written from your Study Notes. They are kept until you leave this screen.',
+              ),
+              const SizedBox(height: 12),
+              StudyNotesInput(controller: _controller),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: studyNotesUsable(_controller.text)
+              ? () => Navigator.pop(context, _controller.text)
+              : null,
+          child: const Text('Continue'),
+        ),
       ],
     );
   }

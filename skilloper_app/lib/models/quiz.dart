@@ -172,7 +172,6 @@ class Quiz {
   final DateTime createdAt;
   final DateTime updatedAt;
   final List<Question> questions;
-  final bool hasStudyNotes;
 
   const Quiz({
     required this.id,
@@ -183,7 +182,6 @@ class Quiz {
     required this.createdAt,
     required this.updatedAt,
     required this.questions,
-    this.hasStudyNotes = false,
   });
 
   factory Quiz.fromJson(Map<String, dynamic> json) {
@@ -219,7 +217,6 @@ class Quiz {
       questions: (questions as List)
           .map((q) => Question.fromJson(q as Map<String, dynamic>))
           .toList(),
-      hasStudyNotes: json['has_study_notes'] as bool? ?? false,
     );
   }
 

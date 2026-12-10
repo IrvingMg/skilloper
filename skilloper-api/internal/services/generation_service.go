@@ -133,12 +133,7 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 			return err
 		}
 		var err error
-		if req.QuizID == nil {
-			request, err = s.prepareNew(&gen, req)
-		} else {
-			request, err = s.prepareFromQuiz(tx, &gen, req, userID)
-		}
-		if err != nil {
+		if request, err = s.prepare(&gen, req); err != nil {
 			return err
 		}
 		if err := s.fitInput(request); err != nil {
@@ -259,101 +254,90 @@ func (s *GenerationService) validateCount(count int) error {
 	return nil
 }
 
-func (s *GenerationService) prepareNew(gen *models.Generation, req models.CreateGenerationRequest) (*generationRequest, error) {
-	if req.StudyNotes == nil || strings.TrimSpace(*req.StudyNotes) == "" {
-		return nil, apperrors.ErrStudyNotesRequired
+// prepare checks the request and builds the Provider input; the Study Notes live only in it.
+func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGenerationRequest) (*generationRequest, error) {
+	switch req.Kind {
+	case models.GenerationKindNew, models.GenerationKindMore, models.GenerationKindRegenerate:
+	default:
+		return nil, apperrors.ErrInvalidGenerationKind
 	}
-	if err := s.validateCount(req.QuestionCount); err != nil {
+	notes, err := s.studyNotes(gen, req.StudyNotes)
+	if err != nil {
 		return nil, err
 	}
-	notes, stripped := stripImages(*req.StudyNotes)
-	if strings.TrimSpace(notes) == "" {
-		return nil, apperrors.ErrStudyNotesRequired
-	}
-	if len(notes) > s.cfg.MaxNotesBytes {
-		return nil, apperrors.NewValidationError("STUDY_NOTES_TOO_LARGE",
-			fmt.Sprintf("study notes are %d KB, the limit is %d KB", (len(notes)+1023)/1024, s.cfg.MaxNotesBytes/1024))
-	}
 
-	gen.Kind = models.GenerationKindNew
-	gen.StudyNotes = notes
-	gen.ImagesStripped = stripped
-	gen.QuestionCount = req.QuestionCount
+	gen.Kind = req.Kind
 	gen.MaxOptions = normalizeMaxOptions(req.MaxOptions)
+	input := generator.Input{StudyNotes: notes, Focus: gen.Focus, Reason: gen.Reason}
+	draft := models.DraftQuizResponse{MaxOptions: gen.MaxOptions}
 
-	return &generationRequest{
-		input: generator.Input{
-			Settings:   generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount},
-			StudyNotes: notes,
-			Focus:      gen.Focus,
-		},
-		draft: models.DraftQuizResponse{
-			Title:       truncate(strings.TrimSpace(req.Title), models.MaxTitleLength),
-			Description: truncate(strings.TrimSpace(req.Description), models.MaxDescriptionLength),
-			Type:        quizTypeOrPractice(req.Type),
-			MaxOptions:  gen.MaxOptions,
-		},
-	}, nil
+	switch req.Kind {
+	case models.GenerationKindNew:
+		gen.QuestionCount = req.QuestionCount
+		draft.Title = truncate(strings.TrimSpace(req.Title), models.MaxTitleLength)
+		draft.Description = truncate(strings.TrimSpace(req.Description), models.MaxDescriptionLength)
+		draft.Type = quizTypeOrPractice(req.Type)
+	case models.GenerationKindMore:
+		gen.QuestionCount = req.QuestionCount
+	case models.GenerationKindRegenerate:
+		if req.Question == nil {
+			return nil, invalidQuestionError("the question to regenerate")
+		}
+		current, err := questionRequestToSimplified(*req.Question, 0, "the question to regenerate")
+		if err != nil {
+			return nil, err
+		}
+		gen.QuestionCount = 1
+		input.CurrentQuestion = &current
+	}
+	if err := s.validateCount(gen.QuestionCount); err != nil {
+		return nil, err
+	}
+
+	if req.Kind != models.GenerationKindNew {
+		if err := addDraftQuestions(&input, req.Questions); err != nil {
+			return nil, err
+		}
+	}
+	input.Settings = generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount}
+
+	return &generationRequest{input: input, draft: draft}, nil
 }
 
-func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation, req models.CreateGenerationRequest, userID uint) (*generationRequest, error) {
-	var quiz models.Quiz
-	if err := tx.Preload("Questions", func(db *gorm.DB) *gorm.DB { return db.Order("id") }).First(&quiz, *req.QuizID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, apperrors.ErrQuizNotFound
+func (s *GenerationService) studyNotes(gen *models.Generation, given *string) (string, error) {
+	if given == nil {
+		return "", apperrors.ErrStudyNotesRequired
+	}
+	notes, stripped := stripImages(*given)
+	if strings.TrimSpace(notes) == "" {
+		return "", apperrors.ErrStudyNotesRequired
+	}
+	if len(notes) > s.cfg.MaxNotesBytes {
+		return "", apperrors.NewValidationError("STUDY_NOTES_TOO_LARGE",
+			fmt.Sprintf("study notes are %d KB, the limit is %d KB", (len(notes)+1023)/1024, s.cfg.MaxNotesBytes/1024))
+	}
+	gen.ImagesStripped = stripped
+	return notes, nil
+}
+
+// addDraftQuestions sends the Draft's questions rated up as liked examples and the rest as questions to avoid.
+func addDraftQuestions(input *generator.Input, questions []models.QuestionRequest) error {
+	if len(questions) > models.MaxQuestionsPerQuiz {
+		return apperrors.NewValidationError("TOO_MANY_QUESTIONS",
+			fmt.Sprintf("the draft has %d questions, maximum is %d", len(questions), models.MaxQuestionsPerQuiz))
+	}
+	for i, q := range questions {
+		simple, err := questionRequestToSimplified(q, i, fmt.Sprintf("question %d", i+1))
+		if err != nil {
+			return err
 		}
-		return nil, apperrors.ErrFetchQuizFailed
-	}
-	if quiz.UserID != userID {
-		return nil, apperrors.ErrNotQuizOwner
-	}
-	if quiz.StudyNotes == nil || *quiz.StudyNotes == "" {
-		return nil, apperrors.ErrQuizHasNoStudyNotes
-	}
-
-	gen.QuizID = &quiz.ID
-	gen.MaxOptions = quiz.MaxOptions
-
-	input := generator.Input{
-		StudyNotes: *quiz.StudyNotes,
-		Focus:      gen.Focus,
-		Reason:     gen.Reason,
-	}
-	for _, q := range quiz.Questions {
-		simple := s.quizService.toSimplified(q)
 		if q.Rating != nil && *q.Rating == models.RatingUp {
 			input.LikedQuestions = append(input.LikedQuestions, simple)
 		} else {
 			input.ExistingQuestions = append(input.ExistingQuestions, simple)
 		}
 	}
-
-	if req.Question != nil {
-		current, err := questionRequestToSimplified(*req.Question)
-		if err != nil {
-			return nil, err
-		}
-		gen.Kind = models.GenerationKindRegenerate
-		gen.QuestionCount = 1
-		input.CurrentQuestion = &current
-	} else {
-		if err := s.validateCount(req.QuestionCount); err != nil {
-			return nil, err
-		}
-		gen.Kind = models.GenerationKindMore
-		gen.QuestionCount = req.QuestionCount
-	}
-	input.Settings = generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount}
-
-	return &generationRequest{
-		input: input,
-		draft: models.DraftQuizResponse{
-			Title:       quiz.Title,
-			Description: quiz.Description,
-			Type:        quiz.Type,
-			MaxOptions:  quiz.MaxOptions,
-		},
-	}, nil
+	return nil
 }
 
 func truncate(s string, maxLen int) string {
@@ -370,12 +354,16 @@ func quizTypeOrPractice(t string) string {
 	return models.QuizTypePractice
 }
 
-func questionRequestToSimplified(q models.QuestionRequest) (models.SimplifiedQuestion, error) {
+func invalidQuestionError(name string) error {
+	return apperrors.NewValidationError("INVALID_QUESTION",
+		fmt.Sprintf("%s needs text and %d to %d options", name, models.MinOptionsLimit, models.MaxOptionsLimit))
+}
+
+func questionRequestToSimplified(q models.QuestionRequest, index int, name string) (models.SimplifiedQuestion, error) {
 	if strings.TrimSpace(q.Question) == "" || len(q.Options) < models.MinOptionsLimit || len(q.Options) > models.MaxOptionsLimit {
-		return models.SimplifiedQuestion{}, apperrors.NewValidationError("INVALID_QUESTION",
-			fmt.Sprintf("the question to regenerate needs text and %d to %d options", models.MinOptionsLimit, models.MaxOptionsLimit))
+		return models.SimplifiedQuestion{}, invalidQuestionError(name)
 	}
-	if err := checkVarietyLimits(q, 0); err != nil {
+	if err := checkVarietyLimits(q, index); err != nil {
 		return models.SimplifiedQuestion{}, err
 	}
 	return models.SimplifiedQuestion{
@@ -515,7 +503,7 @@ func (s *GenerationService) Get(userID, id uint) (*models.GenerationResponse, er
 
 // List returns the caller's Generations, most recent first, without their Drafts.
 func (s *GenerationService) List(userID uint, filter models.GenerationFilter) ([]models.GenerationResponse, error) {
-	query := s.db.Omit("study_notes", "draft").Where("user_id = ?", userID)
+	query := s.db.Omit("draft").Where("user_id = ?", userID)
 	if filter.Kind != "" {
 		query = query.Where("kind = ?", filter.Kind)
 	}
@@ -536,7 +524,7 @@ func (s *GenerationService) List(userID uint, filter models.GenerationFilter) ([
 	return result, nil
 }
 
-// Delete discards a finished Generation: its Study Notes and Draft are cleared, and it keeps counting against the quota.
+// Delete discards a finished Generation: its Draft is cleared, and it keeps counting against the quota.
 func (s *GenerationService) Delete(userID, id uint) error {
 	gen, err := s.owned(userID, id)
 	if err != nil {
@@ -546,7 +534,7 @@ func (s *GenerationService) Delete(userID, id uint) error {
 		return apperrors.ErrGenerationPending
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(gen).Updates(map[string]any{"study_notes": "", "draft": ""}).Error; err != nil {
+		if err := tx.Model(gen).Update("draft", "").Error; err != nil {
 			return apperrors.ErrGenerationStoreFailed
 		}
 		if err := tx.Delete(gen).Error; err != nil {
@@ -560,7 +548,6 @@ func (s *GenerationService) toResponse(g models.Generation) models.GenerationRes
 	response := models.GenerationResponse{
 		ID:             g.ID,
 		Kind:           g.Kind,
-		QuizID:         g.QuizID,
 		Status:         g.Status,
 		Error:          g.Error,
 		QuestionCount:  g.QuestionCount,

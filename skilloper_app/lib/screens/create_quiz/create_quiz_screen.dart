@@ -5,6 +5,7 @@ import '../../models/draft_quiz.dart';
 import '../../models/generation.dart';
 import '../../models/quiz.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
@@ -66,7 +67,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
 
   bool get _isEditMode => _draft.isEditMode;
   WizardStep get _step => _steps[_currentStep];
-  bool get _canGenerateFromNotes => _isEditMode && _draft.hasStudyNotes;
+  bool get _canGenerate => AuthService().currentUser?.isPremium ?? false;
 
   @override
   void initState() {
@@ -145,6 +146,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     setState(() => _isGenerating = true);
     try {
       final started = await _apiService.startGeneration({
+        'kind': 'new',
         'title': _draft.title,
         'description': _draft.description,
         'type': _draft.type,
@@ -186,7 +188,19 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     if (notices.isNotEmpty) showWarningSnackBar(context, notices.join(' '));
   }
 
+  /// The Study Notes for a follow-up: those in memory, or asked for once and kept until the wizard closes.
+  Future<String?> _studyNotesForFollowUp() async {
+    if (_studyNotesController.text.trim().isNotEmpty) {
+      return _studyNotesController.text;
+    }
+    final notes = await showStudyNotesDialog(context);
+    if (notes != null) _studyNotesController.text = notes;
+    return notes;
+  }
+
   Future<void> _generateMore() async {
+    final studyNotes = await _studyNotesForFollowUp();
+    if (studyNotes == null || !mounted) return;
     GenerationQuota? quota;
     try {
       quota = await _apiService.getGenerationQuota();
@@ -196,11 +210,15 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     if (!mounted) return;
     final request = await showGenerateMoreDialog(context, quota: quota);
     if (request == null || !mounted) return;
-    final generation = await runGenerationWithProgress(context, {
-      'quiz_id': _draft.id,
-      'question_count': request.count,
-      if (request.focus.isNotEmpty) 'focus': request.focus,
-    }, message: 'Generating ${request.count} more questions…');
+    final generation = await runGenerationWithProgress(
+      context,
+      _draft.generateMoreRequest(
+        studyNotes: studyNotes,
+        count: request.count,
+        focus: request.focus,
+      ),
+      message: 'Generating ${request.count} more questions…',
+    );
     if (generation == null || !mounted) return;
     setState(() => _draft.mergeGeneratedQuestions(generation.draftQuestions));
     showSuccessSnackBar(
@@ -210,23 +228,15 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   }
 
   Future<void> _regenerateQuestion(int index) async {
-    final question = _draft.questions[index];
-    final reason = await showRegenerateDialog(context, question);
+    final reason = await showRegenerateDialog(context, _draft.questions[index]);
     if (reason == null || !mounted) return;
-    final content = question.isValid
-        ? question.toJson()
-        : {
-            'question': question.question,
-            'options': question.options
-                .where((o) => o.trim().isNotEmpty)
-                .toList(),
-            'correct_answers': <int>[],
-          };
-    final generation = await runGenerationWithProgress(context, {
-      'quiz_id': _draft.id,
-      'question': content,
-      if (reason.isNotEmpty) 'reason': reason,
-    }, message: 'Regenerating question ${index + 1}…');
+    final studyNotes = await _studyNotesForFollowUp();
+    if (studyNotes == null || !mounted) return;
+    final generation = await runGenerationWithProgress(
+      context,
+      _draft.regenerateRequest(index, studyNotes: studyNotes, reason: reason),
+      message: 'Regenerating question ${index + 1}…',
+    );
     if (generation == null || generation.draftQuestions.isEmpty || !mounted) {
       return;
     }
@@ -662,7 +672,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (_canGenerateFromNotes)
+                if (_canGenerate)
                   OutlinedButton.icon(
                     onPressed: _generateMore,
                     icon: const Icon(Icons.auto_awesome),
@@ -726,7 +736,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                 question: q,
                 onEdit: () => _editQuestion(index),
                 onDelete: () => _deleteQuestion(index),
-                onRegenerate: _canGenerateFromNotes
+                onRegenerate: _canGenerate
                     ? () => _regenerateQuestion(index)
                     : null,
                 onClearRating: () => setState(

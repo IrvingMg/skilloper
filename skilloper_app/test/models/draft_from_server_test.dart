@@ -81,7 +81,6 @@ void main() {
         'description': '',
         'type': 'practice',
         'max_options': 4,
-        'has_study_notes': true,
         'created_at': '2026-01-01T00:00:00Z',
         'questions': [
           {...serverQuestion('Liked?'), 'id': 1, 'rating': 'up'},
@@ -96,9 +95,8 @@ void main() {
       return DraftQuiz()..loadFromQuiz(quiz);
     }
 
-    test('loading a saved quiz keeps Ratings and Study Notes flag', () {
+    test('loading a saved quiz keeps Ratings', () {
       final draft = savedQuiz();
-      expect(draft.hasStudyNotes, isTrue);
       expect(draft.questions[0].rating, 'up');
       expect(draft.questions[1].rating, 'down');
       expect(draft.questions[1].ratingReason, 'unclear');
@@ -155,11 +153,86 @@ void main() {
       expect(draft.questions[0].rating, 'up');
     });
 
-    test('the current content of a question is sent for regeneration', () {
+    List<Map<String, dynamic>> sentQuestions(Map<String, dynamic> body) =>
+        (body['questions'] as List).cast<Map<String, dynamic>>();
+
+    test('generate more sends the notes and the current questions', () {
       final draft = savedQuiz();
-      final json = draft.questions[1].toJson();
-      expect(json['question'], 'Weak?');
-      expect(json['correct_answers'], [1]);
+      draft.updateQuestion(
+        1,
+        draft.questions[1].copy()..question = 'Edited, not saved?',
+      );
+      draft.addQuestion();
+
+      final body = draft.generateMoreRequest(
+        studyNotes: 'My notes',
+        count: 3,
+        focus: 'TCP',
+      );
+
+      expect(body['kind'], 'more');
+      expect(body['study_notes'], 'My notes');
+      expect(body['question_count'], 3);
+      expect(body['focus'], 'TCP');
+      expect(body['max_options'], 4);
+      expect(body.containsKey('quiz_id'), isFalse);
+      final questions = sentQuestions(body);
+      expect(questions.map((q) => q['question']), [
+        'Liked?',
+        'Edited, not saved?',
+      ], reason: 'the blank question being written is left out');
+      expect(questions[0]['rating'], 'up');
+      expect(questions[1].containsKey('rating'), isFalse);
+      expect(questions[1]['correct_answers'], [1]);
+    });
+
+    test('generate more works on a Draft with no questions or focus', () {
+      final body = DraftQuiz().generateMoreRequest(
+        studyNotes: 'My notes',
+        count: 1,
+      );
+      expect(body['questions'], isEmpty);
+      expect(body.containsKey('focus'), isFalse);
+    });
+
+    test('regenerate sends the question, the notes and the Draft', () {
+      final draft = DraftQuiz.fromDraftJson(draftResponse());
+      draft.questions[0].rating = 'up';
+
+      final body = draft.regenerateRequest(
+        1,
+        studyNotes: 'My notes',
+        reason: 'too easy',
+      );
+
+      expect(body['kind'], 'regenerate');
+      expect(body['study_notes'], 'My notes');
+      expect(body['reason'], 'too easy');
+      expect(body['max_options'], 5);
+      expect((body['question'] as Map)['question'], 'Second?');
+      expect((body['question'] as Map)['correct_answers'], [0, 2]);
+      expect(sentQuestions(body).map((q) => q['question']), [
+        'First?',
+        'Second?',
+      ]);
+      expect(sentQuestions(body)[0]['rating'], 'up');
+    });
+
+    test('an unfinished question can still be regenerated', () {
+      final draft = DraftQuiz()..addQuestion();
+      draft.questions[0]
+        ..question = 'Half written?'
+        ..options = ['One', ''];
+
+      final body = draft.regenerateRequest(0, studyNotes: 'My notes');
+
+      expect(body['question'], {
+        'question': 'Half written?',
+        'options': ['One'],
+        'correct_answers': <int>[],
+      });
+      expect(body['questions'], isEmpty);
+      expect(body.containsKey('reason'), isFalse);
     });
   });
 }
