@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Skilloper App Design System - Colors
 /// Soft Gradient Violet theme - friendly, premium-leaning, calm, progress-focused
