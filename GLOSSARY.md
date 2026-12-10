@@ -34,3 +34,21 @@ _Avoid_: Job, run, AI import
 **Provider**:
 The company whose LLM runs every **Generation** on this server and which receives the **Study Notes**; users are told who it is before they generate.
 _Avoid_: Vendor, backend, AI service
+
+**Quota**:
+How many **Questions** a user may ask **Generations** for in a rolling 24 hours. A **Generation** counts unless it failed without a reply from the **Provider**.
+_Avoid_: Credits, allowance, limit
+
+### Accounts
+
+**Plan**:
+The tier a user is on, either Free or **Premium**, deciding which features they may use.
+_Avoid_: Tier, subscription, role
+
+**Premium**:
+The **Plan** that unlocks the features that cost money to run, **Generation** being the first; it is granted by an admin for now, and admins always have it.
+_Avoid_: Pro, paid, can-generate, generation access
+
+**Invite**:
+A single-use, expiring code an admin gives someone so they can create an account while signup is closed to the public; it sets the new account's **Plan**.
+_Avoid_: Invitation link, referral, token

@@ -93,7 +93,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 55. As an admin, I want unlimited generation without needing the per-user switch, so that I can always test and use the feature.
 56. As a non-admin, I want the Admin → Users screen hidden and its endpoints refused, so that access management stays with admins.
 57. As a user with access, I want a daily quota on questions generated, and to see how many I have left before I generate (and when more become available once it runs out), so that I can plan around the limit.
-58. As a user, I don't want failed Generations counted against my quota, so that errors on the provider's side don't cost me.
+58. ~~As a user, I don't want failed Generations counted against my quota.~~ Replaced by stories 1 and 2 of [Abuse and cost protection](abuse-and-cost-protection.md): a failed Generation counts if the Provider replied.
    Generations count when they start, whether or not they are saved. Discarding one doesn't give its questions back, because the provider was already paid.
 59. As the operator, I want a single setting that turns generation off entirely, so that I can stop costs immediately.
 60. As the operator, I want the provider key, model, quota and size limits set by environment variables, so that I can tune them without code changes.
@@ -152,7 +152,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
   - the user has no other pending Generation
   - Study Notes are within the byte limit (default 100 KB)
   - question count ≤ 30
-  - the daily quota is not exceeded: the sum of requested questions over the user's non-failed Generations in the last 24 hours (default 100; admins unlimited)
+  - the daily quota is not exceeded: the sum of requested questions over the user's non-failed Generations in the last 24 hours (default 100; admins unlimited) — see [Abuse and cost protection](abuse-and-cost-protection.md) for which failed Generations count and `plan` replacing `can_generate`
   - for `more` / `regenerate`, the user owns the quiz and the quiz has Study Notes
 - At startup, pending Generations become failed ("interrupted, try again"). Generations older than 7 days are deleted (on startup and/or when new Generations are created).
 - Failures and refusals use the existing `AppError` codes pattern (for example generation disabled, no access, already pending, quota exceeded, notes too large, no Study Notes).
