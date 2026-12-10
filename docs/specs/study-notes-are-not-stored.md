@@ -55,6 +55,7 @@ Generate more and regenerate send the Draft's current questions from the app, in
 
 - The wizard owns the notes for its lifetime, in memory only, never in browser storage. The Study Notes step fills them when generating a new quiz.
 - Generate more (Questions step) and Regenerate (each question card) show on every Draft when the user may generate. When no notes are in memory, the action first asks for them in a dialog with the same paste, upload, size indicator and privacy notice as the Study Notes step.
+- Once notes are in memory, a "Change notes" action on the Questions step opens the same dialog filled with them, to edit or replace them.
 - Resume restores the Draft without notes.
 - Privacy notice: "Your notes are sent to {Provider} to write the questions. Skilloper doesn't store them."
 

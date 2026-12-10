@@ -287,23 +287,28 @@ class _StudyNotesInputState extends State<StudyNotesInput> {
   }
 }
 
-/// Asks for Study Notes before a follow-up Generation; returns them, or null if cancelled.
-Future<String?> showStudyNotesDialog(BuildContext context) {
+/// Asks for Study Notes for follow-up Generations, starting from [initial]; returns them, or null if cancelled.
+Future<String?> showStudyNotesDialog(
+  BuildContext context, {
+  String initial = '',
+}) {
   return showDialog<String>(
     context: context,
-    builder: (context) => const _StudyNotesDialog(),
+    builder: (context) => _StudyNotesDialog(initial: initial),
   );
 }
 
 class _StudyNotesDialog extends StatefulWidget {
-  const _StudyNotesDialog();
+  final String initial;
+
+  const _StudyNotesDialog({required this.initial});
 
   @override
   State<_StudyNotesDialog> createState() => _StudyNotesDialogState();
 }
 
 class _StudyNotesDialogState extends State<_StudyNotesDialog> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial);
 
   @override
   void initState() {

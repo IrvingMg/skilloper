@@ -195,8 +195,20 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
       return _studyNotesController.text;
     }
     final notes = await showStudyNotesDialog(context);
-    if (notes != null) _studyNotesController.text = notes;
+    if (notes != null && mounted) {
+      setState(() => _studyNotesController.text = notes);
+    }
     return notes;
+  }
+
+  Future<void> _changeStudyNotes() async {
+    final notes = await showStudyNotesDialog(
+      context,
+      initial: _studyNotesController.text,
+    );
+    if (notes != null && mounted) {
+      setState(() => _studyNotesController.text = notes);
+    }
   }
 
   Future<void> _generateMore() async {
@@ -673,6 +685,13 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (_generationAvailable &&
+                    studyNotesUsable(_studyNotesController.text))
+                  TextButton.icon(
+                    onPressed: _changeStudyNotes,
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Change notes'),
+                  ),
                 if (_generationAvailable)
                   OutlinedButton.icon(
                     onPressed: _generateMore,
