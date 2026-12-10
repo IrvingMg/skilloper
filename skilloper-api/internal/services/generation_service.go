@@ -321,9 +321,10 @@ func (s *GenerationService) prepareFromQuiz(tx *gorm.DB, gen *models.Generation,
 	}
 	for _, q := range quiz.Questions {
 		simple := s.quizService.toSimplified(q)
-		input.ExistingQuestions = append(input.ExistingQuestions, simple)
 		if q.Rating != nil && *q.Rating == models.RatingUp {
 			input.LikedQuestions = append(input.LikedQuestions, simple)
+		} else {
+			input.ExistingQuestions = append(input.ExistingQuestions, simple)
 		}
 	}
 

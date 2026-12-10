@@ -130,19 +130,37 @@ func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 		assertReplied(t, err, false, Usage{})
 	})
 
-	t.Run("cut off after the reply started", func(t *testing.T) {
+	// streamThenStop sends message_start, then the given extra events, then drops the connection.
+	streamThenStop := func(t *testing.T, extra ...map[string]any) *httptest.Server {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/event-stream")
-			start, _ := json.Marshal(map[string]any{"type": "message_start", "message": map[string]any{
+			events := append([]map[string]any{{"type": "message_start", "message": map[string]any{
 				"id": "msg_1", "type": "message", "role": "assistant", "model": "m", "content": []any{},
 				"usage": map[string]any{"input_tokens": 10, "output_tokens": 0},
-			}})
-			_, _ = fmt.Fprintf(w, "event: message_start\ndata: %s\n\n", start)
+			}}}, extra...)
+			for _, e := range events {
+				b, _ := json.Marshal(e)
+				_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e["type"], b)
+			}
 			w.(http.Flusher).Flush()
 			conn, _, _ := w.(http.Hijacker).Hijack()
 			_ = conn.Close()
 		}))
 		t.Cleanup(srv.Close)
+		return srv
+	}
+
+	t.Run("overloaded before any content", func(t *testing.T) {
+		srv := streamThenStop(t, map[string]any{"type": "error", "error": map[string]any{"type": "overloaded_error", "message": "Overloaded"}})
+		_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+		assertReplied(t, err, false, Usage{})
+	})
+
+	t.Run("cut off after content started", func(t *testing.T) {
+		srv := streamThenStop(t,
+			map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}},
+			map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": `{"questions": [`}},
+		)
 		_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
 		assertReplied(t, err, true, Usage{InputTokens: 10})
 	})

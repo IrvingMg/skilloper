@@ -100,7 +100,7 @@ Generations are paid for by the operator, so every way a user can make the **Pro
 
 ### Parallel requests
 
-- Creating a Generation locks the user's row (`SELECT … FOR UPDATE` on Postgres) at the start of the transaction, before the pending and Quota checks. SQLite already handles writes one at a time.
+- Creating a Generation locks the user's row at the start of the transaction, before the pending and Quota checks, with a no-op write (`UPDATE users SET id = id WHERE id = ?`). On Postgres it takes the row lock; on SQLite it takes the write lock before anything is read, so a second request waits on the busy timeout. (A plain read-then-write transaction on SQLite fails the second request with `SQLITE_BUSY` instead.)
 
 ### Quiz size
 

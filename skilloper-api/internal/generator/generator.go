@@ -21,7 +21,7 @@ type Input struct {
 	Settings   Settings
 	StudyNotes string
 	Focus      string
-	// ExistingQuestions must not be repeated.
+	// ExistingQuestions, the quiz's questions other than the liked ones, must not be repeated.
 	ExistingQuestions []models.SimplifiedQuestion
 	// LikedQuestions are examples of the style the user rated well.
 	LikedQuestions []models.SimplifiedQuestion

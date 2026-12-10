@@ -65,9 +65,8 @@ type Config struct {
 	StaticMode         string
 	StaticDir          string
 	Generation         GenerationConfig
-	// RegistrationMode is whether signup needs an Invite, is open to anyone or is closed.
-	RegistrationMode string
-	InviteExpiry     time.Duration
+	RegistrationMode   string
+	InviteExpiry       time.Duration
 	// TrustedProxies are the proxies whose client-IP headers are believed; none by default.
 	TrustedProxies []string
 	// ClientIPHeader replaces X-Forwarded-For / X-Real-IP as the header read from trusted proxies.

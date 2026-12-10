@@ -318,8 +318,8 @@ func TestGenerateMore(t *testing.T) {
 	if in.StudyNotes != studyNotes || in.Focus != "handshakes" || in.Settings.QuestionCount != 2 || in.Settings.MaxOptions != 4 {
 		t.Errorf("unexpected input: %+v", in)
 	}
-	if len(in.ExistingQuestions) != 2 || in.ExistingQuestions[0].Answer[0] != "2" {
-		t.Errorf("existing questions should be sent in simple format: %+v", in.ExistingQuestions)
+	if len(in.ExistingQuestions) != 1 || in.ExistingQuestions[0].Answer[0] != "2" || in.ExistingQuestions[0].Question == liked["question"] {
+		t.Errorf("the other existing questions should be sent in simple format, liked ones only once: %+v", in.ExistingQuestions)
 	}
 	if len(in.LikedQuestions) != 1 || in.LikedQuestions[0].Question != liked["question"] {
 		t.Errorf("liked questions should be sent as examples: %+v", in.LikedQuestions)

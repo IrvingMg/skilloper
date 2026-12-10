@@ -52,9 +52,13 @@ func (a *Anthropic) Generate(ctx context.Context, in Input) (*Result, error) {
 	})
 
 	message := anthropic.BetaMessage{}
+	// The reply counts as started once content arrives: an error before that, such as
+	// overloaded right after message_start, is a failure without a reply.
 	replied := false
 	for stream.Next() {
-		replied = true
+		if stream.Current().Type != "message_start" {
+			replied = true
+		}
 		if err := message.Accumulate(stream.Current()); err != nil {
 			return nil, &ReplyError{Err: fmt.Errorf("invalid anthropic stream: %w", err), Usage: anthropicUsage(message)}
 		}

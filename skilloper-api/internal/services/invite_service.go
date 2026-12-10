@@ -20,7 +20,6 @@ const (
 	inviteGroupSize  = 4
 )
 
-// InviteService holds the admin operations on Invites.
 type InviteService struct {
 	db     *gorm.DB
 	expiry time.Duration

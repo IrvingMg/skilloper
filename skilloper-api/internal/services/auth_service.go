@@ -77,7 +77,6 @@ func NewAuthService(db *gorm.DB, jwtSecret string, jwtExpiry, refreshTokenExpiry
 	}
 }
 
-// RegistrationMode is whether signup needs an Invite, is open to anyone or is closed.
 func (s *AuthService) RegistrationMode() string {
 	return s.registrationMode
 }
