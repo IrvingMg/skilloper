@@ -275,6 +275,7 @@ func TestNothingKeepsStudyNotes(t *testing.T) {
 
 	g := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(secret, 2)))
 	waitForGeneration(t, alice, startGeneration(t, alice, moreGeneration(secret, 1)))
+	waitForGeneration(t, alice, startGeneration(t, alice, regenerateGeneration(secret, draftQuestion("Weak?", 0, ""))))
 	draft := g["draft"].(map[string]any)
 	draft["title"] = "Generated quiz"
 	draft["generation_id"] = g["id"]

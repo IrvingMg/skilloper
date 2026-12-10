@@ -146,7 +146,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     setState(() => _isGenerating = true);
     try {
       final started = await _apiService.startGeneration({
-        'kind': 'new',
+        'kind': GenerationKind.newQuiz,
         'title': _draft.title,
         'description': _draft.description,
         'type': _draft.type,
@@ -190,7 +190,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
 
   /// The Study Notes for a follow-up: those in memory, or asked for once and kept until the wizard closes.
   Future<String?> _studyNotesForFollowUp() async {
-    if (_studyNotesController.text.trim().isNotEmpty) {
+    if (studyNotesUsable(_studyNotesController.text)) {
       return _studyNotesController.text;
     }
     final notes = await showStudyNotesDialog(context);

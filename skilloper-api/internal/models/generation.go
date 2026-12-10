@@ -50,15 +50,14 @@ type CreateGenerationRequest struct {
 	Description string `json:"description,omitempty"`
 	Type        string `json:"type,omitempty"`
 
-	Kind          string  `json:"kind"`
-	StudyNotes    *string `json:"study_notes,omitempty"`
-	QuestionCount int     `json:"question_count"`
-	Focus         string  `json:"focus,omitempty"`
-	MaxOptions    int     `json:"max_options,omitempty"`
-	// Questions are the Draft's current questions, for more and regenerate.
-	Questions []QuestionRequest `json:"questions,omitempty"`
-	Question  *QuestionRequest  `json:"question,omitempty"`
-	Reason    string            `json:"reason,omitempty"`
+	Kind          string            `json:"kind"`
+	StudyNotes    *string           `json:"study_notes,omitempty"`
+	QuestionCount int               `json:"question_count"`
+	Focus         string            `json:"focus,omitempty"`
+	MaxOptions    int               `json:"max_options,omitempty"`
+	Questions     []QuestionRequest `json:"questions,omitempty"`
+	Question      *QuestionRequest  `json:"question,omitempty"`
+	Reason        string            `json:"reason,omitempty"`
 }
 
 type GenerationResponse struct {

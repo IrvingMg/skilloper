@@ -1,3 +1,9 @@
+class GenerationKind {
+  static const String newQuiz = 'new';
+  static const String more = 'more';
+  static const String regenerate = 'regenerate';
+}
+
 class GenerationStatus {
   GenerationStatus._();
 

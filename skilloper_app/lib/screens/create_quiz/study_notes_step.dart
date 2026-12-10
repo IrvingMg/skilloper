@@ -308,7 +308,7 @@ class _StudyNotesDialogState extends State<_StudyNotesDialog> {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(() => setState(() {}));
+    _controller.addListener(_refresh);
   }
 
   @override
@@ -316,6 +316,8 @@ class _StudyNotesDialogState extends State<_StudyNotesDialog> {
     _controller.dispose();
     super.dispose();
   }
+
+  void _refresh() => setState(() {});
 
   @override
   Widget build(BuildContext context) {

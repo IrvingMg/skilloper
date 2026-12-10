@@ -256,19 +256,9 @@ func (s *GenerationService) validateCount(count int) error {
 
 // prepare checks the request and builds the Provider input; the Study Notes live only in it.
 func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGenerationRequest) (*generationRequest, error) {
-	switch req.Kind {
-	case models.GenerationKindNew, models.GenerationKindMore, models.GenerationKindRegenerate:
-	default:
-		return nil, apperrors.ErrInvalidGenerationKind
-	}
-	notes, err := s.studyNotes(gen, req.StudyNotes)
-	if err != nil {
-		return nil, err
-	}
-
 	gen.Kind = req.Kind
 	gen.MaxOptions = normalizeMaxOptions(req.MaxOptions)
-	input := generator.Input{StudyNotes: notes, Focus: gen.Focus, Reason: gen.Reason}
+	input := generator.Input{Focus: gen.Focus, Reason: gen.Reason}
 	draft := models.DraftQuizResponse{MaxOptions: gen.MaxOptions}
 
 	switch req.Kind {
@@ -279,6 +269,9 @@ func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGen
 		draft.Type = quizTypeOrPractice(req.Type)
 	case models.GenerationKindMore:
 		gen.QuestionCount = req.QuestionCount
+		if err := addDraftQuestions(&input, req.Questions); err != nil {
+			return nil, err
+		}
 	case models.GenerationKindRegenerate:
 		if req.Question == nil {
 			return nil, invalidQuestionError("the question to regenerate")
@@ -289,35 +282,41 @@ func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGen
 		}
 		gen.QuestionCount = 1
 		input.CurrentQuestion = &current
-	}
-	if err := s.validateCount(gen.QuestionCount); err != nil {
-		return nil, err
-	}
-
-	if req.Kind != models.GenerationKindNew {
 		if err := addDraftQuestions(&input, req.Questions); err != nil {
 			return nil, err
 		}
+	default:
+		return nil, apperrors.ErrInvalidGenerationKind
+	}
+
+	notes, stripped, err := s.studyNotes(req.StudyNotes)
+	if err != nil {
+		return nil, err
+	}
+	input.StudyNotes = notes
+	gen.ImagesStripped = stripped
+	if err := s.validateCount(gen.QuestionCount); err != nil {
+		return nil, err
 	}
 	input.Settings = generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount}
 
 	return &generationRequest{input: input, draft: draft}, nil
 }
 
-func (s *GenerationService) studyNotes(gen *models.Generation, given *string) (string, error) {
+// studyNotes returns the given notes without images, and whether any were removed.
+func (s *GenerationService) studyNotes(given *string) (string, bool, error) {
 	if given == nil {
-		return "", apperrors.ErrStudyNotesRequired
+		return "", false, apperrors.ErrStudyNotesRequired
 	}
 	notes, stripped := stripImages(*given)
 	if strings.TrimSpace(notes) == "" {
-		return "", apperrors.ErrStudyNotesRequired
+		return "", false, apperrors.ErrStudyNotesRequired
 	}
 	if len(notes) > s.cfg.MaxNotesBytes {
-		return "", apperrors.NewValidationError("STUDY_NOTES_TOO_LARGE",
+		return "", false, apperrors.NewValidationError("STUDY_NOTES_TOO_LARGE",
 			fmt.Sprintf("study notes are %d KB, the limit is %d KB", (len(notes)+1023)/1024, s.cfg.MaxNotesBytes/1024))
 	}
-	gen.ImagesStripped = stripped
-	return notes, nil
+	return notes, stripped, nil
 }
 
 // addDraftQuestions sends the Draft's questions rated up as liked examples and the rest as questions to avoid.

@@ -1,4 +1,5 @@
 import '../constants/limits.dart';
+import 'generation.dart';
 import 'quiz.dart';
 
 class DraftQuestion {
@@ -337,7 +338,7 @@ class DraftQuiz {
     String focus = '',
   }) {
     return {
-      'kind': 'more',
+      'kind': GenerationKind.more,
       ..._followUpBase(studyNotes),
       'question_count': count,
       if (focus.isNotEmpty) 'focus': focus,
@@ -361,7 +362,7 @@ class DraftQuiz {
             'correct_answers': <int>[],
           };
     return {
-      'kind': 'regenerate',
+      'kind': GenerationKind.regenerate,
       ..._followUpBase(studyNotes),
       'question': content,
       if (reason.isNotEmpty) 'reason': reason,
