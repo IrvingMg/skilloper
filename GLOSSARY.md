@@ -24,11 +24,11 @@ _Avoid_: Flag, feedback, vote, like
 ### Generation
 
 **Study Notes**:
-The user's own learning material, kept with a **Quiz** and used as the only source of facts when generating **Questions**.
+The user's own learning material, given with each **Generation** and used as the only source of facts for its **Questions**; Skilloper never stores it.
 _Avoid_: Notes, document, source, material
 
 **Generation**:
-One request to the **Provider**'s LLM to produce **Questions** from a **Quiz**'s **Study Notes**; it either yields a **Draft** or fails. A new quiz, "generate more" and "regenerate a question" are each a Generation.
+One request to the **Provider**'s LLM to produce **Questions** from the user's **Study Notes**; it either yields a **Draft** or fails. A new quiz, "generate more" and "regenerate a question" are each a Generation.
 _Avoid_: Job, run, AI import
 
 **Provider**:

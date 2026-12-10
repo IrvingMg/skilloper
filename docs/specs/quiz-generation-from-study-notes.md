@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Related: [GLOSSARY](../../GLOSSARY.md), [ADR 0001](../adr/0001-all-quiz-creation-goes-through-the-draft-wizard.md), [ADR 0002](../adr/0002-generations-run-as-in-process-background-jobs.md)
+Related: [GLOSSARY](../../GLOSSARY.md), [ADR 0001](../adr/0001-all-quiz-creation-goes-through-the-draft-wizard.md), [ADR 0002](../adr/0002-generations-run-as-in-process-background-jobs.md), [ADR 0003](../adr/0003-study-notes-are-not-stored.md)
 
 ## Problem Statement
 
@@ -16,7 +16,7 @@ Users who have been given access can generate a quiz from their **Study Notes** 
 
 All quiz creation is unified: building, importing and generating all produce a **Draft** in one wizard (Details → [Study Notes] → Questions → Review), and saving always goes through the same endpoint. Import no longer saves directly.
 
-**Study Notes** are stored with the quiz, so later the user can **generate more** questions or **regenerate** a single question from the quiz's edit view. While answering, users give questions a **Rating** (thumbs up or down, with an optional reason on a thumbs down). A thumbs down marks a question to fix and feeds the regeneration reason. A thumbs up marks a question as a good example for future generations.
+~~**Study Notes** are stored with the quiz, so later the user can **generate more** questions or **regenerate** a single question from the quiz's edit view.~~ Replaced by [Study Notes are not stored](study-notes-are-not-stored.md): notes are never stored, and the user gives them again (once per editing session) to generate more or regenerate, on any Draft. While answering, users give questions a **Rating** (thumbs up or down, with an optional reason on a thumbs down). A thumbs down marks a question to fix and feeds the regeneration reason. A thumbs up marks a question as a good example for future generations.
 
 Admins decide who can generate and can see all users on an Admin → Users screen. A daily quota and a global switch keep costs under control.
 
@@ -55,24 +55,24 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 26. As a user, I want to be told how many generated questions were dropped for being invalid, so that I know why I got fewer than I asked for.
 27. As a user, I want a clear message when a Generation fails (provider error, no valid questions, interrupted by a restart), so that I know to retry.
 28. As a user whose Study Notes contained images or embedded base64 images, I want them removed with a notice that only text is used, so that I understand why diagrams aren't reflected.
-29. As a user, I want my Study Notes to be stored with the quiz when I save a generated Draft, so that I can generate more or regenerate later without uploading them again.
+29. ~~As a user, I want my Study Notes to be stored with the quiz when I save a generated Draft, so that I can generate more or regenerate later without uploading them again.~~ Replaced by [Study Notes are not stored](study-notes-are-not-stored.md).
 30. As a user who closed the wizard before saving a generated Draft, I want the Generate screen to offer "Resume" or "Discard" for my most recent unsaved Generation, so that I don't lose questions I've already used quota on.
 31. As a user, I want to be told I can't start a second Generation while one is still pending, so that I understand why my request was refused.
 
 ### Generate more and regenerate
 
-32. As a user editing a quiz that has Study Notes, I want a "Generate more" action in the Questions step, so that I can add new questions from the same material.
+32. ~~As a user editing a quiz that has Study Notes~~ As a user editing any Draft ([Study Notes are not stored](study-notes-are-not-stored.md)), I want a "Generate more" action in the Questions step, so that I can add new questions from the same material.
 33. As a user generating more, I want to choose the count and an optional focus, so that I can expand a specific area.
 34. As a user generating more, I want new questions that don't repeat ones already in the quiz, so that the quiz grows instead of duplicating itself.
 35. As a user generating more, I want my thumbs-up questions used as examples of the style I like, so that new questions match the ones I rated well.
 36. As a user, I want newly generated questions marked "new" in the list until I save, so that I can tell them apart and review them.
-37. As a user, I want a "Regenerate" action on each question card of a quiz that has Study Notes, so that I can replace one weak question.
+37. As a user, I want a "Regenerate" action on each question card ~~of a quiz that has Study Notes~~ of any Draft ([Study Notes are not stored](study-notes-are-not-stored.md)), so that I can replace one weak question.
 38. As a user regenerating a question, I want to give an optional reason, so that the replacement fixes what was wrong.
 39. As a user regenerating a thumbs-down question, I want the reason pre-filled from my Rating, so that I don't have to explain twice.
 40. As a user, I want a warning before regenerating a thumbs-up question, so that I don't replace a good question by accident.
 41. As a user, I want a regenerated question marked "replaced" until I save, so that I can compare and undo by discarding changes.
 42. As a user, I want nothing generated to be saved until I press "Save Changes", so that follow-up Generations go through the same review as new quizzes.
-43. As a user editing a quiz built by hand or imported, I don't want to see Generate more or Regenerate, so that I'm not offered actions that need Study Notes.
+43. ~~As a user editing a quiz built by hand or imported, I don't want to see Generate more or Regenerate, so that I'm not offered actions that need Study Notes.~~ Replaced by [Study Notes are not stored](study-notes-are-not-stored.md): every Draft offers them.
 
 ### Ratings
 
@@ -97,7 +97,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
    Generations count when they start, whether or not they are saved. Discarding one doesn't give its questions back, because the provider was already paid.
 59. As the operator, I want a single setting that turns generation off entirely, so that I can stop costs immediately.
 60. As the operator, I want the provider key, model, quota and size limits set by environment variables, so that I can tune them without code changes.
-61. As the operator, I want Generation records (which contain a copy of the Study Notes) deleted automatically after 7 days, so that old notes don't pile up.
+61. As the operator, I want Generation records deleted automatically after 7 days, so that old records don't pile up. (They no longer hold Study Notes: [Study Notes are not stored](study-notes-are-not-stored.md).)
 62. As the operator, I want Generations interrupted by a restart marked failed at startup, so that none stay pending forever.
 
 ## Implementation Decisions
@@ -136,8 +136,8 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 
 ### Generation (ADR 0002)
 
-- New stored resource **Generation**: owner, kind (`new`, `more`, `regenerate`), optional quiz ID, Study Notes snapshot (for `new`), requested question count, focus, reason, status (`pending`, `completed`, `failed`), error message, resulting Draft (same shape as the dry-run response), count of dropped questions, whether images were stripped, timestamps.
-- `POST /generations` → `202 {id, status: "pending"}`. Three body forms:
+- New stored resource **Generation**: owner, kind (`new`, `more`, `regenerate`), ~~optional quiz ID, Study Notes snapshot (for `new`)~~ (both removed by [Study Notes are not stored](study-notes-are-not-stored.md)), requested question count, focus, reason, status (`pending`, `completed`, `failed`), error message, resulting Draft (same shape as the dry-run response), count of dropped questions, whether images were stripped, timestamps.
+- `POST /generations` → `202 {id, status: "pending"}`. Three body forms (the `more` and `regenerate` forms are replaced by [Study Notes are not stored](study-notes-are-not-stored.md): they carry `study_notes` and the Draft's questions instead of `quiz_id`):
   - new: `{study_notes, question_count, focus?, max_options}`
   - more: `{quiz_id, question_count, focus?}`
   - regenerate: `{quiz_id, question: {…current content…}, reason?}`. It sends content rather than an ID, because question IDs change on every save.
@@ -153,15 +153,15 @@ Admins decide who can generate and can see all users on an Admin → Users scree
   - Study Notes are within the byte limit (default 100 KB)
   - question count ≤ 30
   - the daily quota is not exceeded: the sum of requested questions over the user's counted Generations in the last 24 hours (default 100; admins unlimited) — see [Abuse and cost protection](abuse-and-cost-protection.md) for which failed Generations count and `plan` replacing `can_generate`
-  - for `more` / `regenerate`, the user owns the quiz and the quiz has Study Notes
+  - ~~for `more` / `regenerate`, the user owns the quiz and the quiz has Study Notes~~ (removed by [Study Notes are not stored](study-notes-are-not-stored.md))
 - At startup, pending Generations become failed ("interrupted, try again"). Generations older than 7 days are deleted (on startup and/or when new Generations are created).
 - Failures and refusals use the existing `AppError` codes pattern (for example generation disabled, no access, already pending, quota exceeded, notes too large, no Study Notes).
 
 ### Quiz changes
 
-- Quiz gains a **Study Notes** text column (nullable). Quizzes built by hand or imported have none.
-- `POST /quizzes` accepts an optional `generation_id`. The server checks that the Generation is the caller's, is `new` and is completed, copies its Study Notes onto the new quiz, and marks the Generation as saved so Resume no longer offers it.
-- The edit view (`GET /quizzes/:id?view=edit`) reports whether the quiz has Study Notes. The notes themselves don't need to be returned for the first version.
+- ~~Quiz gains a **Study Notes** text column (nullable). Quizzes built by hand or imported have none.~~ Removed by [Study Notes are not stored](study-notes-are-not-stored.md).
+- `POST /quizzes` accepts an optional `generation_id`. The server checks that the Generation is the caller's, is `new` and is completed, ~~copies its Study Notes onto the new quiz,~~ and marks the Generation as saved so Resume no longer offers it.
+- ~~The edit view (`GET /quizzes/:id?view=edit`) reports whether the quiz has Study Notes. The notes themselves don't need to be returned for the first version.~~ Removed by [Study Notes are not stored](study-notes-are-not-stored.md).
 
 ### Ratings
 
@@ -219,7 +219,7 @@ Each step is shippable on its own:
 ## Out of Scope
 
 - PDF, DOCX, URL and image input. Images are stripped from Study Notes, not used.
-- Adding to or replacing a quiz's Study Notes after it's created, and showing them in the edit view.
+- ~~Adding to or replacing a quiz's Study Notes after it's created, and showing them in the edit view.~~ No longer applies: notes aren't stored, and each follow-up can use different notes ([Study Notes are not stored](study-notes-are-not-stored.md)).
 - Choosing the Provider per user or per Generation, or falling back to the other Provider when one fails.
 - A durable job queue. Generations running during a restart are lost (ADR 0002).
 - Streaming questions as they're generated.
