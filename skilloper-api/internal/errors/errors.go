@@ -349,6 +349,18 @@ var (
 		Message: "ADMIN_PASSWORD must be 8-72 chars with uppercase, lowercase, and digit",
 	}
 
+	ErrAdminVarsMissing = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "ADMIN_VARS_MISSING",
+		Message: "the Admin vars are required while no Admin exists",
+	}
+
+	ErrAdminUsernameTaken = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "ADMIN_USERNAME_TAKEN",
+		Message: "ADMIN_USERNAME belongs to an existing user; choose another name for the first Admin",
+	}
+
 	ErrSamePassword = &AppError{
 		Type:    ErrTypeValidation,
 		Code:    "SAME_PASSWORD",

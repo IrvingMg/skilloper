@@ -91,7 +91,7 @@ Key patterns:
 
 Copy `.env.example` to `.env` for local development. Required variables:
 - `JWT_SECRET` - Secret key for signing JWT tokens
-- `ADMIN_USERNAME` / `ADMIN_PASSWORD` - Initial admin credentials
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD` - First Admin, required on first start only and ignored (with a warning) once an Admin exists; remove them afterwards in production
 
 Key optional variables:
 - `APP_ENV` - `development` (auto-loads .env) or `production`

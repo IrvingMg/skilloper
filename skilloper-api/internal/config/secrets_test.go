@@ -101,6 +101,9 @@ func TestSecretsReadFromFiles(t *testing.T) {
 	if cfg.AdminPassword != "admin password from file" {
 		t.Errorf("ADMIN_PASSWORD_FILE not read: %q", cfg.AdminPassword)
 	}
+	if got := strings.Join(cfg.AdminVarsSet, ","); got != "ADMIN_USERNAME,ADMIN_PASSWORD_FILE" {
+		t.Errorf("expected the Admin vars set to be named, got %q", got)
+	}
 	if cfg.Generation.APIKey != "generation-key" {
 		t.Errorf("GENERATION_API_KEY_FILE not read: %q", cfg.Generation.APIKey)
 	}
@@ -132,5 +135,16 @@ func TestTLSKeyFileIsStillAPath(t *testing.T) {
 	t.Setenv("TLS_KEY_FILE", key)
 	if got := parseTLSConfig(); got.CertFile != cert || got.KeyFile != key {
 		t.Errorf("TLS paths changed: %+v", got)
+	}
+}
+
+func TestLoadWithoutAdminVars(t *testing.T) {
+	t.Setenv("JWT_SECRET", strings.Repeat("j", MinJWTSecretLength))
+	t.Setenv("ADMIN_USERNAME", "")
+	t.Setenv("ADMIN_PASSWORD", "")
+	t.Setenv("ADMIN_PASSWORD_FILE", "")
+	t.Setenv("STATIC_MODE", StaticModeNone)
+	if cfg := Load(); cfg.AdminUsername != "" || len(cfg.AdminVarsSet) != 0 {
+		t.Errorf("expected no Admin vars, got %+v", cfg.AdminVarsSet)
 	}
 }

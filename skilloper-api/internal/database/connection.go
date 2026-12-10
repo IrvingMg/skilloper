@@ -1,9 +1,8 @@
 package database
 
 import (
-	"errors"
 	"fmt"
-	"time"
+	"strings"
 
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
@@ -86,8 +85,8 @@ func New(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 		return nil, err
 	}
 
-	if err := ensureAdminUser(db, cfg, log); err != nil {
-		log.Error("Failed to ensure admin user", zap.Error(err))
+	if err := bootstrapAdmin(db, cfg, log); err != nil {
+		log.Error("Failed to bootstrap the Admin", zap.Error(err))
 		return nil, err
 	}
 
@@ -95,57 +94,53 @@ func New(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 	return db, nil
 }
 
-func ensureAdminUser(db *gorm.DB, cfg *config.Config, log *zap.Logger) error {
-	if !models.ValidateUsername(cfg.AdminUsername) {
-		log.Error("Invalid ADMIN_USERNAME",
-			zap.String("requirement", "6-30 chars, alphanumeric and underscore only"))
-		return apperrors.ErrInvalidAdminUsername
+// bootstrapAdmin creates the first Admin from the Admin vars while no Admin exists, and otherwise ignores them.
+func bootstrapAdmin(db *gorm.DB, cfg *config.Config, log *zap.Logger) error {
+	var admins int64
+	if err := db.Model(&models.User{}).Where("is_admin = ?", true).Count(&admins).Error; err != nil {
+		return err
 	}
-
-	if !models.ValidatePassword(cfg.AdminPassword) {
-		log.Error("Invalid ADMIN_PASSWORD",
-			zap.String("requirement", "8-72 chars with uppercase, lowercase, and digit"))
-		return apperrors.ErrInvalidAdminPassword
-	}
-
-	normalizedUsername := models.NormalizeUsername(cfg.AdminUsername)
-
-	var existingUser models.User
-	err := db.Where("username = ?", normalizedUsername).First(&existingUser).Error
-	if err == nil {
-		if !existingUser.IsAdmin {
-			now := time.Now()
-			if err := db.Model(&existingUser).Updates(map[string]any{
-				"is_admin":              true,
-				"tokens_invalidated_at": now,
-			}).Error; err != nil {
-				return err
-			}
-			log.Info("Updated existing user to admin")
-		} else {
-			log.Info("Admin user already exists")
+	if admins > 0 {
+		if len(cfg.AdminVarsSet) > 0 {
+			log.Warn("Admin vars are ignored because an Admin exists; remove them from the config",
+				zap.Strings("vars", cfg.AdminVarsSet))
 		}
 		return nil
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
+
+	var missing []string
+	if cfg.AdminUsername == "" {
+		missing = append(missing, "ADMIN_USERNAME")
+	}
+	if cfg.AdminPassword == "" {
+		missing = append(missing, "ADMIN_PASSWORD")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%w (missing %s)", apperrors.ErrAdminVarsMissing, strings.Join(missing, ", "))
+	}
+	if !models.ValidateUsername(cfg.AdminUsername) {
+		return apperrors.ErrInvalidAdminUsername
+	}
+	if !models.ValidatePassword(cfg.AdminPassword) {
+		return apperrors.ErrInvalidAdminPassword
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPassword), models.BcryptCost)
+	username := models.NormalizeUsername(cfg.AdminUsername)
+	var taken int64
+	if err := db.Model(&models.User{}).Where("username = ?", username).Count(&taken).Error; err != nil {
+		return err
+	}
+	if taken > 0 {
+		return apperrors.ErrAdminUsernameTaken
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPassword), models.BcryptCost)
 	if err != nil {
 		return err
 	}
-
-	adminUser := models.User{
-		Username:     normalizedUsername,
-		PasswordHash: string(hashedPassword),
-		IsAdmin:      true,
-	}
-
-	if err := db.Create(&adminUser).Error; err != nil {
+	if err := db.Create(&models.User{Username: username, PasswordHash: string(hash), IsAdmin: true}).Error; err != nil {
 		return err
 	}
-
-	log.Info("Created admin user")
+	log.Info("Created the first Admin")
 	return nil
 }

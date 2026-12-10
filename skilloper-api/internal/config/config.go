@@ -53,16 +53,19 @@ type Config struct {
 	JWTSecret          string
 	JWTExpiry          time.Duration
 	RefreshTokenExpiry time.Duration
-	AdminUsername      string
-	AdminPassword      string
-	RateLimit          RateLimitConfig
-	Redis              RedisConfig
-	TLS                TLSConfig
-	StaticMode         string
-	StaticDir          string
-	Generation         GenerationConfig
-	RegistrationMode   string
-	InviteExpiry       time.Duration
+	// AdminUsername and AdminPassword create the first Admin; they're ignored once an Admin exists.
+	AdminUsername string
+	AdminPassword string
+	// AdminVarsSet names the Admin vars found in the environment, for the warning to remove them.
+	AdminVarsSet     []string
+	RateLimit        RateLimitConfig
+	Redis            RedisConfig
+	TLS              TLSConfig
+	StaticMode       string
+	StaticDir        string
+	Generation       GenerationConfig
+	RegistrationMode string
+	InviteExpiry     time.Duration
 	// TrustedProxies are the proxies whose client-IP headers are believed; none by default.
 	TrustedProxies []string
 	// ClientIPHeader replaces X-Forwarded-For / X-Real-IP as the header read from trusted proxies.
@@ -154,12 +157,6 @@ func Load() *Config {
 		log.Fatal(err)
 	}
 
-	// Admin credentials: always required (use .env file in development)
-	adminUsername := requireEnv("ADMIN_USERNAME")
-	adminPassword := mustSecret("ADMIN_PASSWORD")
-	if adminPassword == "" {
-		log.Fatal("Required environment variable ADMIN_PASSWORD (or ADMIN_PASSWORD_FILE) is not set")
-	}
 	jwtSecret := mustSecret("JWT_SECRET")
 	if jwtSecret == "" {
 		log.Fatal("Required environment variable JWT_SECRET (or JWT_SECRET_FILE) is not set")
@@ -174,8 +171,9 @@ func Load() *Config {
 		JWTSecret:          jwtSecret,
 		JWTExpiry:          parseJWTExpiry(),
 		RefreshTokenExpiry: parseRefreshTokenExpiry(),
-		AdminUsername:      adminUsername,
-		AdminPassword:      adminPassword,
+		AdminUsername:      os.Getenv("ADMIN_USERNAME"),
+		AdminPassword:      mustSecret("ADMIN_PASSWORD"),
+		AdminVarsSet:       setVars("ADMIN_USERNAME", "ADMIN_PASSWORD", "ADMIN_PASSWORD_FILE"),
 		RateLimit:          parseRateLimitConfig(),
 		Redis:              parseRedisConfig(),
 		TLS:                parseTLSConfig(),
@@ -354,13 +352,15 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
-// requireEnv gets an environment variable or exits if not set
-func requireEnv(key string) string {
-	value := os.Getenv(key)
-	if value == "" {
-		log.Fatalf("Required environment variable %s is not set", key)
+// setVars returns the names among keys that are set and not empty.
+func setVars(keys ...string) []string {
+	var set []string
+	for _, key := range keys {
+		if os.Getenv(key) != "" {
+			set = append(set, key)
+		}
 	}
-	return value
+	return set
 }
 
 // getEnvBool gets an environment variable as boolean

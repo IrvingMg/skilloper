@@ -58,8 +58,10 @@ The schema is auto-migrated with GORM on startup. There are no migration scripts
 | `JWT_SECRET` | **Required** | Secret for signing tokens, at least 32 characters. Or `JWT_SECRET_FILE` |
 | `JWT_EXPIRY` | `1` | Access token lifetime: `1` or `1h` (hours), `30m` (minutes), `60s` (seconds) |
 | `REFRESH_TOKEN_EXPIRY` | `168` | Refresh token lifetime: `168` or `168h` (hours), `30m` (minutes) |
-| `ADMIN_USERNAME` | **Required** | Admin created on first startup: 6-30 characters, letters, digits and underscore |
-| `ADMIN_PASSWORD` | **Required** | 8-72 characters, with an uppercase letter, a lowercase letter and a digit |
+| `ADMIN_USERNAME` | **First start only** | The first Admin: 6-30 characters, letters, digits and underscore. Must not belong to an existing user |
+| `ADMIN_PASSWORD` | **First start only** | 8-72 characters, with an uppercase letter, a lowercase letter and a digit. Or `ADMIN_PASSWORD_FILE` |
+
+**The Admin vars only create the first Admin.** While no Admin exists, the server needs them and creates the Admin from them, storing only a hash of the password. It refuses to start if they are missing or invalid, or if `ADMIN_USERNAME` already belongs to a user. Once an Admin exists they are ignored: changing them changes nothing, and the server logs a warning naming the ones still set, without their values. Remove them from your config after the first start. To fix a forgotten password, see [Reset a password](#reset-a-password).
 
 ### Signup
 

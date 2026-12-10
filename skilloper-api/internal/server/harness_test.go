@@ -29,6 +29,7 @@ const (
 
 type testAPI struct {
 	t      *testing.T
+	log    *zap.Logger
 	srv    *Server
 	db     *gorm.DB
 	cfg    *config.Config
@@ -79,14 +80,26 @@ func newTestAPI(t *testing.T, opts ...func(*config.Config)) *testAPI {
 	for _, opt := range opts {
 		opt(cfg)
 	}
-	seedAdmin(t, dbPath)
-	api := &testAPI{t: t, cfg: cfg, dbPath: dbPath}
+	seedUser(t, dbPath, testAdminUsername, true)
+	api := &testAPI{t: t, log: zap.NewNop(), cfg: cfg, dbPath: dbPath}
 	api.start(newFakeGenerator())
 	return api
 }
 
-// seedAdmin creates the admin with a cheap bcrypt hash so tests stay fast.
-func seedAdmin(t *testing.T, dbPath string) {
+// newEmptyTestAPI prepares a fresh SQLite file with no Admin and doesn't start the server, so bootstrap runs.
+func newEmptyTestAPI(t *testing.T, opts ...func(*config.Config)) *testAPI {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	cfg := testConfig(dbPath)
+	for _, opt := range opts {
+		opt(cfg)
+	}
+	return &testAPI{t: t, log: zap.NewNop(), cfg: cfg, dbPath: dbPath}
+}
+
+// seedUser inserts a user before the server starts, with a cheap bcrypt hash so tests stay fast.
+func seedUser(t *testing.T, dbPath, username string, isAdmin bool) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(dbPath+"?_foreign_keys=on"), &gorm.Config{Logger: gormlogger.Discard})
 	if err != nil {
@@ -96,7 +109,7 @@ func seedAdmin(t *testing.T, dbPath string) {
 		t.Fatal(err)
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
-	if err := db.Create(&models.User{Username: testAdminUsername, PasswordHash: string(hash), IsAdmin: true}).Error; err != nil {
+	if err := db.Create(&models.User{Username: username, PasswordHash: string(hash), IsAdmin: isAdmin}).Error; err != nil {
 		t.Fatal(err)
 	}
 	sqlDB, _ := db.DB()
@@ -105,14 +118,22 @@ func seedAdmin(t *testing.T, dbPath string) {
 
 func (a *testAPI) start(gen *fakeGenerator) {
 	a.t.Helper()
-	db, err := database.New(a.cfg, zap.NewNop())
-	if err != nil {
+	if err := a.tryStart(gen); err != nil {
 		a.t.Fatal(err)
 	}
-	srv := New(a.cfg, db, zap.NewNop())
+}
+
+// tryStart builds the server and returns why it couldn't, as a failed start would.
+func (a *testAPI) tryStart(gen *fakeGenerator) error {
+	a.t.Helper()
+	db, err := database.New(a.cfg, a.log)
+	if err != nil {
+		return err
+	}
+	srv := New(a.cfg, db, a.log)
 	srv.SetQuizGenerator(gen)
 	if err := srv.Initialize(); err != nil {
-		a.t.Fatal(err)
+		return err
 	}
 	a.srv = srv
 	a.db = db
@@ -123,6 +144,7 @@ func (a *testAPI) start(gen *fakeGenerator) {
 			_ = sqlDB.Close()
 		}
 	})
+	return nil
 }
 
 // restart simulates a process restart over the same database file.
