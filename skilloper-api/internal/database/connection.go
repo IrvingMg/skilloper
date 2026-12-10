@@ -79,6 +79,7 @@ func New(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 		&models.QuizAttempt{},
 		&models.AttemptAnswer{},
 		&models.Generation{},
+		&models.Invite{},
 	)
 	if err != nil {
 		log.Error("Failed to migrate database", zap.Error(err))

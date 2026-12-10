@@ -47,6 +47,11 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	c.JSON(http.StatusCreated, user)
 }
 
+// GetRegistration handles GET /registration, telling the app which signup options to show.
+func (h *AuthHandler) GetRegistration(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"mode": h.service.RegistrationMode()})
+}
+
 // Login handles POST /sessions
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req models.LoginRequest

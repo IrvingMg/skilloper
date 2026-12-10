@@ -19,6 +19,7 @@ When an access token expires, use the refresh token to obtain a new token pair w
 
 ### Public Endpoints
 - `GET /health` - Health check
+- `GET /registration` - Registration mode
 - `POST /users` - Register
 - `POST /sessions` - Login
 - `POST /sessions/refresh` - Refresh tokens
@@ -48,6 +49,7 @@ All other endpoints require a valid JWT token:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| `GET` | `/registration` | Which signup the server allows: `{"mode": "invite"}`, `open` or `closed` |
 | `POST` | `/users` | Create user account (register) |
 | `GET` | `/users/me` | Get current user info (protected) |
 | `PUT` | `/users/me/password` | Update password (protected) |
@@ -63,6 +65,9 @@ All other endpoints require a valid JWT token:
 |--------|----------|-------------|
 | `GET` | `/users` | List all users with `is_admin` and `plan` |
 | `PATCH` | `/users/{id}` | Set a user's Plan: `{"plan": "premium"}` |
+| `POST` | `/invites` | Create an Invite: `{"plan": "premium"}` (`free` when omitted) |
+| `GET` | `/invites` | List pending Invites, newest first |
+| `POST` | `/invites/{id}/revocation` | Revoke a pending Invite |
 
 Non-admins get `403` with code `ADMIN_REQUIRED`.
 
@@ -190,17 +195,33 @@ Both practice and exam modes create attempts at quiz start to ensure consistent 
 curl http://localhost:8080/api/v1/health
 ```
 
+### Registration Mode
+```bash
+curl http://localhost:8080/api/v1/registration
+```
+
+```json
+{"mode": "invite"}
+```
+
+Public. `REGISTRATION_MODE` decides it: `invite` (the default) needs an Invite code, `open` lets anyone sign up, `closed` refuses all signups. The app uses it to show the Invite field or hide the register link.
+
 ### Register User
 
 **Validation Requirements:**
 - Username: 6-30 characters, alphanumeric and underscore only (stored lowercase)
 - Password: 8-72 characters, must contain at least one uppercase letter, one lowercase letter, and one digit
+- `invite_code`: required in `invite` mode. Matched ignoring case, dashes and spaces
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/users \
   -H "Content-Type: application/json" \
-  -d '{"username": "john_doe", "password": "MyPassword123"}'
+  -d '{"username": "john_doe", "password": "MyPassword123", "invite_code": "K7MQ-4XRT-9WHN"}'
 ```
+
+- In `invite` mode a missing, wrong, used, expired or revoked code gets `INVALID_INVITE` (400), checked before anything else. The account gets the Invite's Plan, and the Invite is used only if the account is created, so a failed signup (for example `USERNAME_TAKEN`) leaves the code valid.
+- In `open` mode `invite_code` is ignored and the account is Free.
+- In `closed` mode every signup gets `REGISTRATION_CLOSED` (403).
 
 Response (includes tokens for immediate login):
 ```json
@@ -301,6 +322,24 @@ curl -X PATCH http://localhost:8080/api/v1/users/2 \
 ```
 
 `plan` must be `free` or `premium` (`INVALID_PLAN`). Setting an admin's Plan is stored but has no effect while they are an admin.
+
+### Invites (Admin)
+```bash
+curl -X POST http://localhost:8080/api/v1/invites \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <admin-token>" \
+  -d '{"plan": "premium"}'
+```
+
+**Response (201):**
+```json
+{"id": 4, "code": "K7MQ-4XRT-9WHN", "plan": "premium", "created_at": "...", "expires_at": "..."}
+```
+
+- An Invite is a 12-character code without look-alike characters, shown as `XXXX-XXXX-XXXX`. It works once and expires after `INVITE_EXPIRY` (48 hours by default). The app's signup link is `/register?invite=CODE`.
+- `GET /invites` lists pending Invites (not used, expired or revoked) in the same shape.
+- `POST /invites/{id}/revocation` revokes a pending Invite: `204`, or `INVITE_NOT_FOUND` (404) when there is no pending Invite with that ID.
+- Used, expired and revoked Invites are kept with who created them and which account used them. Deleting that account clears the link to it.
 
 ### Logout
 ```bash
@@ -949,6 +988,9 @@ The API returns structured error responses:
 | `USER_NOT_FOUND` | User with given ID doesn't exist |
 | `INVALID_PLAN` | `plan` is not `free` or `premium` |
 | `PREMIUM_REQUIRED` | The feature needs the Premium Plan |
+| `INVALID_INVITE` | The invite code is missing, wrong, used, expired or revoked |
+| `REGISTRATION_CLOSED` | Signup is closed (`REGISTRATION_MODE=closed`) |
+| `INVITE_NOT_FOUND` | No pending Invite with that ID |
 | `INVALID_RATING` | Rating is not `up` or `down` |
 | `GENERATION_NOT_FOUND` | Generation doesn't exist or isn't yours |
 | `TOO_MANY_ALTERNATIVE_QUESTIONS` / `TOO_MANY_EXTRA_WRONG_ANSWERS` / `TOO_MANY_QUESTIONS` | A limit from [quiz-schema.md](quiz-schema.md#limits) was exceeded |

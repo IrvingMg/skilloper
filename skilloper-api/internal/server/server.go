@@ -138,7 +138,7 @@ func (s *Server) setupRateLimiters() error {
 func (s *Server) setupServices() {
 	s.log.Info("Setting up services and handlers")
 
-	s.authService = services.NewAuthService(s.db, s.config.JWTSecret, s.config.JWTExpiry, s.config.RefreshTokenExpiry, s.log)
+	s.authService = services.NewAuthService(s.db, s.config.JWTSecret, s.config.JWTExpiry, s.config.RefreshTokenExpiry, s.config.RegistrationMode, s.log)
 	collectionService := services.NewCollectionService(s.db, s.log)
 	quizService := services.NewQuizService(s.db, s.log, collectionService)
 	attemptService := services.NewAttemptService(s.db, s.log)
@@ -152,7 +152,7 @@ func (s *Server) setupServices() {
 	s.attemptHandler = handlers.NewAttemptHandler(attemptService, errHandler, s.log)
 	s.answerHandler = handlers.NewAnswerHandler(answerService, errHandler, s.log)
 	s.healthHandler = handlers.NewHealthHandler(healthService, s.log)
-	s.userHandler = handlers.NewUserHandler(services.NewUserService(s.db), errHandler)
+	s.userHandler = handlers.NewUserHandler(services.NewUserService(s.db), services.NewInviteService(s.db, s.config.InviteExpiry), errHandler)
 
 	if s.quizGenerator == nil && s.config.Generation.Enabled {
 		s.quizGenerator = newQuizGenerator(s.config.Generation)
@@ -168,6 +168,7 @@ func (s *Server) setupRoutes() {
 	api := s.router.Group("/api/v1")
 
 	api.GET("/health", s.healthHandler.HealthCheck)
+	api.GET("/registration", s.authHandler.GetRegistration)
 	api.POST("/users", s.rateLimiters.Register, s.authHandler.Register)
 	api.POST("/sessions", s.rateLimiters.Login, s.authHandler.Login)
 	api.POST("/sessions/refresh", s.rateLimiters.Login, s.authHandler.RefreshToken)
@@ -187,6 +188,9 @@ func (s *Server) setupRoutes() {
 		// Admin routes
 		protected.GET("/users", middleware.RequireAdmin(), s.userHandler.ListUsers)
 		protected.PATCH("/users/:id", middleware.RequireAdmin(), s.userHandler.UpdateUser)
+		protected.POST("/invites", middleware.RequireAdmin(), s.userHandler.CreateInvite)
+		protected.GET("/invites", middleware.RequireAdmin(), s.userHandler.ListInvites)
+		protected.POST("/invites/:id/revocation", middleware.RequireAdmin(), s.userHandler.RevokeInvite)
 
 		// Quiz routes
 		protected.GET("/quizzes/summaries", s.quizHandler.GetQuizSummaries)

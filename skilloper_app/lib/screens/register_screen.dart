@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/registration_mode.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
@@ -8,8 +9,17 @@ import '../utils/error_messages.dart';
 
 class RegisterScreen extends StatefulWidget {
   final VoidCallback onRegisterSuccess;
+  final RegistrationMode registrationMode;
 
-  const RegisterScreen({required this.onRegisterSuccess, super.key});
+  /// Filled in from a signup link.
+  final String? initialInviteCode;
+
+  const RegisterScreen({
+    required this.onRegisterSuccess,
+    this.registrationMode = RegistrationMode.invite,
+    this.initialInviteCode,
+    super.key,
+  });
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -20,7 +30,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  late final _inviteController = TextEditingController(
+    text: widget.initialInviteCode,
+  );
   final _authService = AuthService();
+
+  bool get _needsInvite => widget.registrationMode == RegistrationMode.invite;
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -32,6 +47,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _usernameController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _inviteController.dispose();
     super.dispose();
   }
 
@@ -47,6 +63,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await _authService.register(
         _usernameController.text.trim(),
         _passwordController.text,
+        inviteCode: _needsInvite ? _inviteController.text.trim() : null,
       );
       if (mounted) {
         Navigator.of(context).pop();
@@ -133,6 +150,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                           textAlign: TextAlign.center,
                         ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    if (_needsInvite) ...[
+                      TextFormField(
+                        controller: _inviteController,
+                        decoration: const InputDecoration(
+                          labelText: 'Invite code',
+                          prefixIcon: Icon(Icons.vpn_key_outlined),
+                          helperText:
+                              'Signup is by invite. Ask an admin for a code.',
+                        ),
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        textCapitalization: TextCapitalization.characters,
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? 'Please enter your invite code'
+                            : null,
                       ),
                       const SizedBox(height: 16),
                     ],

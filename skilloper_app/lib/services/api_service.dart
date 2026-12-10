@@ -9,6 +9,7 @@ import '../models/admin_user.dart';
 import '../models/attempt.dart';
 import '../models/collection.dart';
 import '../models/generation.dart';
+import '../models/invite.dart';
 import '../models/pagination.dart';
 import '../models/plan.dart';
 import '../models/quiz.dart';
@@ -982,6 +983,52 @@ class ApiService {
       rethrow;
     } on Exception catch (e) {
       throw _handleException(e, 'load generations');
+    }
+  }
+
+  Future<List<Invite>> getInvites() async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse('$baseUrl${ApiEndpoints.invites}'),
+      );
+      _handleHttpResponse(response, 'load invites');
+      return (json.decode(response.body) as List<dynamic>)
+          .map((i) => Invite.fromJson(i as Map<String, dynamic>))
+          .toList();
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load invites');
+    }
+  }
+
+  Future<Invite> createInvite(Plan plan) async {
+    try {
+      final response = await _authenticatedPost(
+        Uri.parse('$baseUrl${ApiEndpoints.invites}'),
+        body: json.encode({'plan': plan.value}),
+      );
+      _handleHttpResponse(response, 'create invite');
+      return Invite.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'create invite');
+    }
+  }
+
+  Future<void> revokeInvite(int id) async {
+    try {
+      final response = await _authenticatedPost(
+        Uri.parse('$baseUrl${ApiEndpoints.inviteRevocation(id)}'),
+      );
+      _handleHttpResponse(response, 'revoke invite');
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'revoke invite');
     }
   }
 

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/registration_mode.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
@@ -25,6 +27,25 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String? _errorMessage;
   bool _obscurePassword = true;
+  RegistrationMode _registrationMode = RegistrationMode.invite;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRegistrationMode();
+    // A signup link (/register?invite=CODE) opens the register screen with the code filled in.
+    final invite = kIsWeb ? Uri.base.queryParameters['invite'] : null;
+    if (invite != null && invite.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _navigateToRegister(inviteCode: invite);
+      });
+    }
+  }
+
+  Future<void> _loadRegistrationMode() async {
+    final mode = await _authService.registrationMode();
+    if (mounted) setState(() => _registrationMode = mode);
+  }
 
   @override
   void dispose() {
@@ -64,12 +85,15 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _navigateToRegister() {
+  void _navigateToRegister({String? inviteCode}) {
     Navigator.of(context)
         .push(
           MaterialPageRoute<void>(
-            builder: (context) =>
-                RegisterScreen(onRegisterSuccess: widget.onLoginSuccess),
+            builder: (context) => RegisterScreen(
+              onRegisterSuccess: widget.onLoginSuccess,
+              registrationMode: _registrationMode,
+              initialInviteCode: inviteCode,
+            ),
           ),
         )
         .then((_) {
@@ -220,11 +244,13 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : const Text('Sign In'),
                     ),
-                    const SizedBox(height: 16),
-                    TextButton(
-                      onPressed: _isLoading ? null : _navigateToRegister,
-                      child: const Text("Don't have an account? Create one"),
-                    ),
+                    if (_registrationMode != RegistrationMode.closed) ...[
+                      const SizedBox(height: 16),
+                      TextButton(
+                        onPressed: _isLoading ? null : _navigateToRegister,
+                        child: const Text("Don't have an account? Create one"),
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -46,6 +46,8 @@ func testConfig(dbPath string) *config.Config {
 		AdminUsername:      testAdminUsername,
 		AdminPassword:      testPassword,
 		StaticMode:         config.StaticModeNone,
+		RegistrationMode:   config.RegistrationInvite,
+		InviteExpiry:       48 * time.Hour,
 		AllowedOrigins:     []string{"http://localhost:3001"},
 		AllowedMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
 		AllowedHeaders:     []string{"Content-Type", "Authorization"},

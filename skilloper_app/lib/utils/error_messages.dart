@@ -21,6 +21,10 @@ String friendlyAuthError(AuthException e) {
       return 'Password must be 8-72 characters long.';
     case 'WEAK_PASSWORD':
       return 'Password must include uppercase, lowercase, and a number.';
+    case 'INVALID_INVITE':
+      return 'This invite code is not valid. It may have expired or been used already.';
+    case 'REGISTRATION_CLOSED':
+      return 'Signup is closed.';
 
     // Generic errors
     case 'REQUEST_FAILED':

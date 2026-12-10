@@ -367,6 +367,30 @@ var (
 		Message: "user not found",
 	}
 
+	ErrRegistrationClosed = &AppError{
+		Type:    ErrTypeAuthorization,
+		Code:    "REGISTRATION_CLOSED",
+		Message: "signup is closed",
+	}
+
+	ErrInvalidInvite = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INVALID_INVITE",
+		Message: "this invite code is not valid",
+	}
+
+	ErrInviteNotFound = &AppError{
+		Type:    ErrTypeNotFound,
+		Code:    "INVITE_NOT_FOUND",
+		Message: "no pending invite with this ID",
+	}
+
+	ErrInvalidInviteID = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INVALID_INVITE_ID",
+		Message: "invalid invite ID",
+	}
+
 	ErrInvalidPlan = &AppError{
 		Type:    ErrTypeValidation,
 		Code:    "INVALID_PLAN",

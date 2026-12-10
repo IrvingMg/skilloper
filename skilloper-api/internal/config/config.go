@@ -30,6 +30,12 @@ const (
 
 const MinJWTSecretLength = 32
 
+const (
+	RegistrationInvite = "invite"
+	RegistrationOpen   = "open"
+	RegistrationClosed = "closed"
+)
+
 var DefaultStaticMode = StaticModeEmbed
 
 func init() {
@@ -59,6 +65,9 @@ type Config struct {
 	StaticMode         string
 	StaticDir          string
 	Generation         GenerationConfig
+	// RegistrationMode is whether signup needs an Invite, is open to anyone or is closed.
+	RegistrationMode string
+	InviteExpiry     time.Duration
 }
 
 const (
@@ -160,6 +169,8 @@ func Load() *Config {
 		StaticMode:         getEnv("STATIC_MODE", DefaultStaticMode),
 		StaticDir:          getEnv("STATIC_DIR", ""),
 		Generation:         parseGenerationConfig(),
+		RegistrationMode:   getEnv("REGISTRATION_MODE", RegistrationInvite),
+		InviteExpiry:       parseInviteExpiry(),
 	}
 
 	if cfg.DBDriver != DBDriverSQLite && cfg.DBDriver != DBDriverPostgres {
@@ -173,6 +184,11 @@ func Load() *Config {
 	}
 	if cfg.StaticMode == StaticModeDir && cfg.StaticDir == "" {
 		log.Fatal("STATIC_DIR is required when STATIC_MODE=dir")
+	}
+	switch cfg.RegistrationMode {
+	case RegistrationInvite, RegistrationOpen, RegistrationClosed:
+	default:
+		log.Fatalf("Invalid REGISTRATION_MODE: %s (must be 'invite', 'open' or 'closed')", cfg.RegistrationMode)
 	}
 	if err := cfg.Generation.validate(); err != nil {
 		log.Fatal(err)
@@ -226,6 +242,15 @@ func parseRefreshTokenExpiry() time.Duration {
 		hours = 168
 	}
 	return time.Duration(hours) * time.Hour
+}
+
+func parseInviteExpiry() time.Duration {
+	value := getEnv("INVITE_EXPIRY", "48h")
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		log.Fatalf("Invalid INVITE_EXPIRY: %s (use a duration such as 48h)", value)
+	}
+	return d
 }
 
 // parseAllowedOrigins parses the ALLOWED_ORIGINS environment variable

@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
 	apperrors "github.com/irvingmg/skilloper/skilloper-api/internal/errors"
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
@@ -52,20 +53,40 @@ type AuthService struct {
 	jwtSecret          []byte
 	jwtExpiry          time.Duration
 	refreshTokenExpiry time.Duration
+	registrationMode   string
 	log                *zap.Logger
 }
 
-func NewAuthService(db *gorm.DB, jwtSecret string, jwtExpiry, refreshTokenExpiry time.Duration, log *zap.Logger) *AuthService {
+func NewAuthService(db *gorm.DB, jwtSecret string, jwtExpiry, refreshTokenExpiry time.Duration, registrationMode string, log *zap.Logger) *AuthService {
 	return &AuthService{
 		db:                 db,
 		jwtSecret:          []byte(jwtSecret),
 		jwtExpiry:          jwtExpiry,
 		refreshTokenExpiry: refreshTokenExpiry,
+		registrationMode:   registrationMode,
 		log:                log,
 	}
 }
 
+// RegistrationMode is whether signup needs an Invite, is open to anyone or is closed.
+func (s *AuthService) RegistrationMode() string {
+	return s.registrationMode
+}
+
 func (s *AuthService) Register(req models.RegisterRequest) (*models.LoginResponse, error) {
+	plan := models.PlanFree
+	var invite *models.Invite
+	switch s.registrationMode {
+	case config.RegistrationClosed:
+		return nil, apperrors.ErrRegistrationClosed
+	case config.RegistrationInvite:
+		// Checked before the password is hashed, so requests without a valid code cost little.
+		var err error
+		if invite, err = findPendingInvite(s.db, req.InviteCode); err != nil {
+			return nil, err
+		}
+		plan = invite.Plan
+	}
 	if err := s.validateUsername(req.Username); err != nil {
 		s.log.Debug("Registration failed: invalid username",
 			zap.String("reason", "validation_failed"))
@@ -87,13 +108,23 @@ func (s *AuthService) Register(req models.RegisterRequest) (*models.LoginRespons
 	user := models.User{
 		Username:     normalizedUsername,
 		PasswordHash: string(hashedPassword),
+		Plan:         plan,
 	}
 
-	if err := s.db.Create(&user).Error; err != nil {
-		if isDuplicateKeyError(err) {
-			return nil, apperrors.ErrUsernameTaken
+	// The Invite is used only if the account is created, so a failed signup leaves the code valid.
+	if err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&user).Error; err != nil {
+			if isDuplicateKeyError(err) {
+				return apperrors.ErrUsernameTaken
+			}
+			return apperrors.NewDatabaseError("USER_CREATE_FAILED", "Failed to create user", err)
 		}
-		return nil, apperrors.NewDatabaseError("USER_CREATE_FAILED", "Failed to create user", err)
+		if invite != nil {
+			return claimInvite(tx, invite.ID, user.ID)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	s.log.Debug("User registered successfully",
@@ -518,6 +549,9 @@ func (s *AuthService) DeleteAccount(userID uint, password string) error {
 			return err
 		}
 		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&models.Generation{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.Invite{}).Where("used_by_id = ?", userID).Update("used_by_id", nil).Error; err != nil {
 			return err
 		}
 		return tx.Delete(user).Error

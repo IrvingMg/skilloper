@@ -51,6 +51,15 @@ The schema is auto-migrated with GORM on startup. There are no migration scripts
 | `ADMIN_USERNAME` | **Required** | Admin created on first startup: 6-30 characters, letters, digits and underscore |
 | `ADMIN_PASSWORD` | **Required** | 8-72 characters, with an uppercase letter, a lowercase letter and a digit |
 
+### Signup
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `REGISTRATION_MODE` | `invite` | `invite`: signup needs an Invite from an admin. `open`: anyone can sign up. `closed`: no signups |
+| `INVITE_EXPIRY` | `48h` | How long an Invite stays valid, as a duration (`48h`, `30m`) |
+
+Before setting `REGISTRATION_MODE=open`, add a human check (for example Cloudflare Turnstile) to signup: rate limiting alone allows thousands of accounts a day from rotating IPs.
+
 ### Rate Limiting
 
 | Variable | Default | Description |

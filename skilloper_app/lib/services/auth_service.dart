@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_endpoints.dart';
 import '../models/plan.dart';
+import '../models/registration_mode.dart';
 import 'api_config.dart';
 
 class User {
@@ -387,14 +388,37 @@ class AuthService {
     }
   }
 
-  Future<void> register(String username, String password) async {
+  /// Which signup options the server allows; falls back to [RegistrationMode.invite] if it can't be read.
+  Future<RegistrationMode> registrationMode() async {
+    try {
+      final response = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}${ApiEndpoints.registration}'))
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return RegistrationMode.invite;
+      final data = json.decode(response.body) as Map<String, dynamic>;
+      return RegistrationMode.fromJson(data['mode']);
+    } on Object {
+      return RegistrationMode.invite;
+    }
+  }
+
+  Future<void> register(
+    String username,
+    String password, {
+    String? inviteCode,
+  }) async {
     await _acquireLock();
     try {
       final response = await http
           .post(
             Uri.parse('${ApiConfig.baseUrl}${ApiEndpoints.users}'),
             headers: {'Content-Type': 'application/json'},
-            body: json.encode({'username': username, 'password': password}),
+            body: json.encode({
+              'username': username,
+              'password': password,
+              if (inviteCode != null && inviteCode.isNotEmpty)
+                'invite_code': inviteCode,
+            }),
           )
           .timeout(const Duration(seconds: 30));
 
