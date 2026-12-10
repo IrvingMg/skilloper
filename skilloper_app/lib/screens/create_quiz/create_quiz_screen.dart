@@ -9,6 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
+import '../../widgets/slider_number_field.dart';
 import 'generation_dialogs.dart';
 import 'question_editor_dialog.dart';
 import 'study_notes_step.dart';
@@ -615,37 +616,11 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
           style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Slider(
-                value: _draft.maxOptions.toDouble(),
-                min: 2,
-                max: 8,
-                divisions: 6,
-                label: '${_draft.maxOptions} options',
-                onChanged: (value) {
-                  setState(() {
-                    _draft.maxOptions = value.toInt();
-                  });
-                },
-              ),
-            ),
-            Container(
-              width: 60,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: AppRadius.smAll,
-                border: Border.all(color: AppColors.outline),
-              ),
-              child: Text(
-                '${_draft.maxOptions}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
+        SliderNumberField(
+          value: _draft.maxOptions,
+          min: 2,
+          max: 8,
+          onChanged: (value) => setState(() => _draft.maxOptions = value),
         ),
         if (!_isEditMode && _collections.isNotEmpty) ...[
           const SizedBox(height: 24),
@@ -747,6 +722,11 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                 onRegenerate: _canGenerateFromNotes
                     ? () => _regenerateQuestion(index)
                     : null,
+                onClearRating: () => setState(
+                  () => q
+                    ..rating = null
+                    ..ratingReason = null,
+                ),
               );
             },
           ),
@@ -1178,12 +1158,14 @@ class _QuestionCard extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback? onRegenerate;
+  final VoidCallback onClearRating;
 
   const _QuestionCard({
     required this.index,
     required this.question,
     required this.onEdit,
     required this.onDelete,
+    required this.onClearRating,
     this.onRegenerate,
     super.key,
   });
@@ -1236,7 +1218,8 @@ class _QuestionCard extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (question.rating != null) _RatingIcon(question: question),
+            if (question.rating != null)
+              _RatingIcon(question: question, onClear: onClearRating),
             if (!question.isValid)
               Tooltip(
                 message: question.validationError ?? 'Invalid',
@@ -1302,24 +1285,24 @@ class _Badge extends StatelessWidget {
 
 class _RatingIcon extends StatelessWidget {
   final DraftQuestion question;
+  final VoidCallback onClear;
 
-  const _RatingIcon({required this.question});
+  const _RatingIcon({required this.question, required this.onClear});
 
   @override
   Widget build(BuildContext context) {
     final isUp = question.rating == 'up';
     final reason = question.ratingReason;
-    return Tooltip(
-      message: isUp
-          ? 'You rated this question thumbs up'
-          : 'Needs a fix${reason != null && reason.isNotEmpty ? ': $reason' : ''}',
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Icon(
-          isUp ? Icons.thumb_up : Icons.thumb_down,
-          size: AppIconSizes.md,
-          color: isUp ? AppColors.success : AppColors.error,
-        ),
+    final label = isUp
+        ? 'You rated this question thumbs up'
+        : 'Needs a fix${reason != null && reason.isNotEmpty ? ': $reason' : ''}';
+    return IconButton(
+      tooltip: '$label. Click to remove your rating',
+      onPressed: onClear,
+      icon: Icon(
+        isUp ? Icons.thumb_up : Icons.thumb_down,
+        size: AppIconSizes.md,
+        color: isUp ? AppColors.success : AppColors.error,
       ),
     );
   }

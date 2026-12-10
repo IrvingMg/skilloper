@@ -112,7 +112,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverPersistentHeader(
-          floating: true,
           delegate: FloatingScoreHeaderDelegate(
             header: FloatingScoreHeader(
               score: _attempt!.score,

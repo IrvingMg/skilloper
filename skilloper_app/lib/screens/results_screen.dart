@@ -148,7 +148,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverPersistentHeader(
-          floating: true,
           delegate: FloatingScoreHeaderDelegate(
             header: FloatingScoreHeader(
               score: attempt.score,

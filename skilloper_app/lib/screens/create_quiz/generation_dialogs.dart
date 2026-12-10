@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
+import '../../widgets/slider_number_field.dart';
 
 class GenerateMoreRequest {
   final int count;
@@ -35,15 +36,15 @@ Future<GenerateMoreRequest?> showGenerateMoreDialog(BuildContext context) {
               style: TextStyle(color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
-            Text('Number of questions: $count'),
-            Slider(
-              value: count.toDouble(),
+            const Text('Number of questions'),
+            const SizedBox(height: 8),
+            SliderNumberField(
+              value: count,
               min: 1,
-              max: GenerationLimits.maxQuestions.toDouble(),
-              divisions: GenerationLimits.maxQuestions - 1,
-              label: '$count',
-              onChanged: (v) => setState(() => count = v.toInt()),
+              max: GenerationLimits.maxQuestions,
+              onChanged: (v) => setState(() => count = v),
             ),
+            const SizedBox(height: 16),
             TextField(
               controller: focus,
               maxLength: GenerationLimits.maxFocusLength,

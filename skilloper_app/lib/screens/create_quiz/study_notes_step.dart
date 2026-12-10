@@ -9,6 +9,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
+import '../../widgets/slider_number_field.dart';
 
 // Mirrors the server, which removes images before measuring Study Notes.
 final _imagePatterns = [
@@ -159,29 +160,12 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
           'Number of questions',
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: Slider(
-                value: widget.questionCount.toDouble(),
-                min: 1,
-                max: GenerationLimits.maxQuestions.toDouble(),
-                divisions: GenerationLimits.maxQuestions - 1,
-                label: '${widget.questionCount}',
-                onChanged: widget.isGenerating
-                    ? null
-                    : (v) => widget.onQuestionCountChanged(v.toInt()),
-              ),
-            ),
-            SizedBox(
-              width: 40,
-              child: Text(
-                '${widget.questionCount}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
+        const SizedBox(height: 8),
+        SliderNumberField(
+          value: widget.questionCount,
+          min: 1,
+          max: GenerationLimits.maxQuestions,
+          onChanged: widget.isGenerating ? null : widget.onQuestionCountChanged,
         ),
         const SizedBox(height: 16),
         TextField(
