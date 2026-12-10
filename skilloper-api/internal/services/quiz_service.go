@@ -707,8 +707,8 @@ type validatedQuestion struct {
 	explanation              string
 	optionsJSON              string
 	alternativeQuestionsJSON string
-	extraOptionsJSON         string
-	optionVariantsJSON       string
+	extraWrongAnswersJSON    string
+	optionWordingsJSON       string
 	correctAnswersJSON       string // JSON []int
 	rating                   *string
 	ratingReason             *string
@@ -761,9 +761,9 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 		return nil, apperrors.NewValidationError("TOO_MANY_ALTERNATIVE_QUESTIONS",
 			fmt.Sprintf("Question %d has %d alternative questions, maximum is %d", index+1, len(qReq.AlternativeQuestions), models.MaxAlternativeQuestions))
 	}
-	if len(qReq.ExtraOptions) > models.MaxExtraOptions {
-		return nil, apperrors.NewValidationError("TOO_MANY_EXTRA_OPTIONS",
-			fmt.Sprintf("Question %d has %d extra options, maximum is %d", index+1, len(qReq.ExtraOptions), models.MaxExtraOptions))
+	if len(qReq.ExtraWrongAnswers) > models.MaxExtraWrongAnswers {
+		return nil, apperrors.NewValidationError("TOO_MANY_EXTRA_WRONG_ANSWERS",
+			fmt.Sprintf("Question %d has %d extra wrong answers, maximum is %d", index+1, len(qReq.ExtraWrongAnswers), models.MaxExtraWrongAnswers))
 	}
 
 	optionBytes, err := json.Marshal(qReq.Options)
@@ -788,24 +788,24 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 		vq.alternativeQuestionsJSON = string(b)
 	}
 
-	if len(qReq.ExtraOptions) > 0 {
-		b, err := json.Marshal(qReq.ExtraOptions)
+	if len(qReq.ExtraWrongAnswers) > 0 {
+		b, err := json.Marshal(qReq.ExtraWrongAnswers)
 		if err != nil {
 			return nil, apperrors.ErrInvalidOptionsFormat
 		}
-		vq.extraOptionsJSON = string(b)
+		vq.extraWrongAnswersJSON = string(b)
 	}
 
-	if len(qReq.OptionVariants) > 0 {
-		if len(qReq.OptionVariants) > len(qReq.Options) {
-			return nil, apperrors.NewValidationError("OPTION_VARIANTS_LENGTH",
-				fmt.Sprintf("option_variants has %d entries but only %d options exist", len(qReq.OptionVariants), len(qReq.Options)))
+	if len(qReq.OptionWordings) > 0 {
+		if len(qReq.OptionWordings) > len(qReq.Options) {
+			return nil, apperrors.NewValidationError("OPTION_WORDINGS_LENGTH",
+				fmt.Sprintf("option_wordings has %d entries but only %d options exist", len(qReq.OptionWordings), len(qReq.Options)))
 		}
-		b, err := json.Marshal(qReq.OptionVariants)
+		b, err := json.Marshal(qReq.OptionWordings)
 		if err != nil {
 			return nil, apperrors.ErrInvalidOptionsFormat
 		}
-		vq.optionVariantsJSON = string(b)
+		vq.optionWordingsJSON = string(b)
 	}
 
 	// Validate correct_answers
@@ -855,9 +855,9 @@ func (vq *validatedQuestion) toQuestion(quizID uint) models.Question {
 		Code:                 vq.code,
 		Language:             vq.language,
 		Options:              vq.optionsJSON,
-		ExtraOptions:         vq.extraOptionsJSON,
+		ExtraWrongAnswers:    vq.extraWrongAnswersJSON,
 		CorrectAnswers:       vq.correctAnswersJSON,
-		OptionVariants:       vq.optionVariantsJSON,
+		OptionWordings:       vq.optionWordingsJSON,
 		Explanation:          vq.explanation,
 		Rating:               vq.rating,
 		RatingReason:         vq.ratingReason,
@@ -911,8 +911,8 @@ func (s *QuizService) convertToResponseWithAnswers(q models.Quiz) models.QuizRes
 		qr.Explanation = question.Explanation
 		qr.CorrectAnswers = correctAnswers
 		qr.AlternativeQuestions = s.parseStringArrayJSON(question.AlternativeQuestions)
-		qr.ExtraOptions = s.parseStringArrayJSON(question.ExtraOptions)
-		qr.OptionVariants = s.parse2DStringArrayJSON(question.OptionVariants)
+		qr.ExtraWrongAnswers = s.parseStringArrayJSON(question.ExtraWrongAnswers)
+		qr.OptionWordings = s.parse2DStringArrayJSON(question.OptionWordings)
 		qr.Rating = question.Rating
 		qr.RatingReason = question.RatingReason
 		questions = append(questions, qr)
@@ -990,9 +990,9 @@ func (s *QuizService) toSimplified(q models.Question) models.SimplifiedQuestion 
 		QuestionType:         q.QuestionType,
 		AlternativeQuestions: s.parseStringArrayJSON(q.AlternativeQuestions),
 		Options:              s.parseStringArrayJSON(q.Options),
-		ExtraOptions:         s.parseStringArrayJSON(q.ExtraOptions),
+		ExtraWrongAnswers:    s.parseStringArrayJSON(q.ExtraWrongAnswers),
 		Answer:               oneBasedAnswers(s.parseCorrectAnswersJSON(q.CorrectAnswers)),
-		OptionVariants:       s.parse2DStringArrayJSON(q.OptionVariants),
+		OptionWordings:       s.parse2DStringArrayJSON(q.OptionWordings),
 		Explanation:          q.Explanation,
 		Code:                 q.Code,
 		Language:             q.Language,

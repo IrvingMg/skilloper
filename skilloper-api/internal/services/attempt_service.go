@@ -516,7 +516,7 @@ func (s *AttemptService) convertToResponse(attempt models.QuizAttempt) models.At
 }
 
 // generateDisplayedData generates the options and question text to display for each question,
-// applying alternative text variants randomly. Returns maps of questionID -> options and questionID -> question text.
+// applying alternative wordings and extra wrong answers randomly. Returns maps of questionID -> options and questionID -> question text.
 func (s *AttemptService) generateDisplayedData(questions []models.Question) (map[uint][]string, map[uint]string) {
 	optionsResult := make(map[uint][]string)
 	questionsResult := make(map[uint]string)
@@ -531,7 +531,8 @@ func (s *AttemptService) generateDisplayedData(questions []models.Question) (map
 			continue
 		}
 
-		options = question.ApplyOptionVariants(options)
+		options = question.ApplyOptionWordings(options)
+		options = question.ApplyExtraWrongAnswers(options)
 		optionsResult[question.ID] = options
 
 		// Apply alternative question text if available

@@ -284,7 +284,7 @@ class DisplayedQuestionData {
   }
 }
 
-/// Response from starting an attempt, includes displayed questions with randomized variants
+/// Response from starting an attempt, includes displayed questions with randomized wording
 class AttemptStartResponse {
   final int id;
   final int quizId;

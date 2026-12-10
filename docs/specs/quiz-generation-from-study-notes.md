@@ -51,7 +51,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 22. As a user, I want to see a waiting state while the Generation runs, so that I know it's working and roughly what's happening.
 23. As a user, I want the generated questions to appear in the Questions step when the Generation finishes, so that I can review them right away.
 24. As a user, I want the questions to use only facts from my Study Notes, in the same language as the notes, so that I practise what I'm studying.
-25. As a user, I want each generated question to include an explanation, rephrasings, option variants and extra options as in the manual prompt, so that generated quizzes are as rich as well-made imports.
+25. As a user, I want each generated question to include an explanation, rephrasings, option wordings and extra wrong answers as in the manual prompt, so that generated quizzes are as rich as well-made imports.
 26. As a user, I want to be told how many generated questions were dropped for being invalid, so that I know why I got fewer than I asked for.
 27. As a user, I want a clear message when a Generation fails (provider error, no valid questions, interrupted by a restart), so that I know to retry.
 28. As a user whose Study Notes contained images or embedded base64 images, I want them removed with a notice that only text is used, so that I understand why diagrams aren't reflected.
@@ -231,5 +231,5 @@ Each step is shippable on its own:
 
 - The copy-paste prompt in the docs and its copy on the import help screen stay as the manual fallback and are not changed by this work.
 - `docs/api-endpoints.md` and `docs/quiz-schema.md` must be updated for: dry run, `/generations`, Ratings, `/users` admin endpoints, the new create fields (`generation_id`, collection), and the removed import query parameters.
-- Question limits declared in code but not enforced (max questions per quiz, max alternative questions, max extra options) matter more once an LLM writes the content. The shared validation should enforce them, since generated output goes through it.
+- Question limits declared in code but not enforced (max questions per quiz, max alternative questions, max extra wrong answers) matter more once an LLM writes the content. The shared validation should enforce them, since generated output goes through it.
 - Out-of-range answer indices are currently dropped silently during validation. For generated content it may be better to treat them as invalid questions (and count them as dropped). Decide this when implementing the shared validation.

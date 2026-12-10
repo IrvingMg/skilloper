@@ -10,8 +10,8 @@ class Question {
   final List<int>? correctAnswers;
   final String? explanation;
   final List<String>? alternativeQuestions;
-  final List<String>? extraOptions;
-  final List<List<String>>? optionVariants;
+  final List<String>? extraWrongAnswers;
+  final List<List<String>>? optionWordings;
   final String? rating;
   final String? ratingReason;
 
@@ -25,8 +25,8 @@ class Question {
     this.correctAnswers,
     this.explanation,
     this.alternativeQuestions,
-    this.extraOptions,
-    this.optionVariants,
+    this.extraWrongAnswers,
+    this.optionWordings,
     this.rating,
     this.ratingReason,
   });
@@ -58,11 +58,11 @@ class Question {
       alternativeQuestions: json['alternative_questions'] != null
           ? List<String>.from(json['alternative_questions'] as List)
           : null,
-      extraOptions: json['extra_options'] != null
-          ? List<String>.from(json['extra_options'] as List)
+      extraWrongAnswers: json['extra_wrong_answers'] != null
+          ? List<String>.from(json['extra_wrong_answers'] as List)
           : null,
-      optionVariants: json['option_variants'] != null
-          ? (json['option_variants'] as List)
+      optionWordings: json['option_wordings'] != null
+          ? (json['option_wordings'] as List)
                 .map((v) => List<String>.from(v as List))
                 .toList()
           : null,

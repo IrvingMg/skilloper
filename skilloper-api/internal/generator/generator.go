@@ -111,8 +111,8 @@ func questionsSchema() map[string]any {
 			"alternative_questions": strList,
 			"question_type":         map[string]any{schemaType: "string", "enum": []string{models.QuestionTypeSingleChoice, models.QuestionTypeMultipleChoice}},
 			"options":               strList,
-			"extra_options":         strList,
-			"option_variants":       map[string]any{schemaType: schemaArray, schemaItems: strList},
+			"extra_wrong_answers":   strList,
+			"option_wordings":       map[string]any{schemaType: schemaArray, schemaItems: strList},
 			"answer":                strList,
 			"explanation":           str,
 			"code":                  str,
@@ -121,8 +121,8 @@ func questionsSchema() map[string]any {
 		"additionalProperties": false,
 	}
 	question["required"] = []string{
-		"question", "alternative_questions", "question_type", "options", "extra_options",
-		"option_variants", "answer", "explanation", "code", "language",
+		"question", "alternative_questions", "question_type", "options", "extra_wrong_answers",
+		"option_wordings", "answer", "explanation", "code", "language",
 	}
 	return map[string]any{
 		"type":                 "object",

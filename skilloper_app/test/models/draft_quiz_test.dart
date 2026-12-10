@@ -202,8 +202,8 @@ void main() {
           code: 'print("hello")',
           language: 'python',
           alternativeQuestions: ['Alt question'],
-          extraOptions: ['Extra option'],
-          optionVariants: [
+          extraWrongAnswers: ['Extra wrong answer'],
+          optionWordings: [
             ['Alt A'],
             ['Alt B'],
           ],
@@ -213,8 +213,8 @@ void main() {
         expect(json['code'], 'print("hello")');
         expect(json['language'], 'python');
         expect(json['alternative_questions'], ['Alt question']);
-        expect(json['extra_options'], ['Extra option']);
-        expect(json['option_variants'], [
+        expect(json['extra_wrong_answers'], ['Extra wrong answer']);
+        expect(json['option_wordings'], [
           ['Alt A'],
           ['Alt B'],
         ]);

@@ -33,9 +33,9 @@ type SimplifiedQuestion struct {
 	QuestionType         string     `json:"question_type,omitempty"`         // Optional: "single_choice" or "multiple_choice"
 	AlternativeQuestions []string   `json:"alternative_questions,omitempty"` // Alternative question phrasings
 	Options              []string   `json:"options"`
-	ExtraOptions         []string   `json:"extra_options,omitempty"`   // Additional distractor options
-	Answer               []string   `json:"answer"`                    // Array of 1-based indices as strings
-	OptionVariants       [][]string `json:"option_variants,omitempty"` // Text variants per option: option_variants[i] = variants for options[i]
+	ExtraWrongAnswers    []string   `json:"extra_wrong_answers,omitempty"` // More incorrect answers, swapped in at random
+	Answer               []string   `json:"answer"`                        // Array of 1-based indices as strings
+	OptionWordings       [][]string `json:"option_wordings,omitempty"`     // Alternative wordings per option: option_wordings[i] = wordings for options[i]
 	Explanation          string     `json:"explanation,omitempty"`
 	Code                 string     `json:"code,omitempty"`
 	Language             string     `json:"language,omitempty"`

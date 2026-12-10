@@ -46,8 +46,8 @@ const generatedJSON = `{"questions": [{
 	"alternative_questions": ["TCP works at which OSI layer?"],
 	"question_type": "single_choice",
 	"options": ["Network", "Transport"],
-	"extra_options": ["Session"],
-	"option_variants": [[], ["Layer 4"]],
+	"extra_wrong_answers": ["Session"],
+	"option_wordings": [[], ["Layer 4"]],
 	"answer": ["2"],
 	"explanation": "TCP is a transport protocol.",
 	"code": "",
@@ -99,7 +99,7 @@ func TestOpenAIRequestCarriesModelSchemaAndContext(t *testing.T) {
 	}
 	props := schema["schema"].(map[string]any)["properties"].(map[string]any)
 	item := props["questions"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
-	for _, field := range []string{"question", "options", "answer", "explanation", "alternative_questions", "option_variants", "extra_options"} {
+	for _, field := range []string{"question", "options", "answer", "explanation", "alternative_questions", "option_wordings", "extra_wrong_answers"} {
 		if _, ok := item[field]; !ok {
 			t.Errorf("schema missing %s", field)
 		}
@@ -133,7 +133,7 @@ func TestOpenAIParsesStructuredReply(t *testing.T) {
 	}
 	q := questions[0]
 	if q.Question != "Which layer does TCP operate at?" || q.Answer[0] != "2" || q.Options[1] != "Transport" ||
-		q.ExtraOptions[0] != "Session" || q.OptionVariants[1][0] != "Layer 4" || q.AlternativeQuestions[0] == "" {
+		q.ExtraWrongAnswers[0] != "Session" || q.OptionWordings[1][0] != "Layer 4" || q.AlternativeQuestions[0] == "" {
 		t.Errorf("unexpected question: %+v", q)
 	}
 }

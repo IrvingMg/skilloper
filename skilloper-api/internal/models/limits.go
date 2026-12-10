@@ -11,7 +11,7 @@ const (
 	MaxDescriptionLength = 1000
 
 	MaxAlternativeQuestions = 10
-	MaxExtraOptions         = 20
+	MaxExtraWrongAnswers    = 20
 
 	MaxRatingReasonLength = 500
 

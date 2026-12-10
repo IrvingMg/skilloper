@@ -101,7 +101,7 @@ func TestAnthropicParsesReplyAndAnsweringModel(t *testing.T) {
 	if result.Model != "claude-fallback" {
 		t.Errorf("expected the model that answered, got %q", result.Model)
 	}
-	if len(result.Questions) != 1 || result.Questions[0].Options[1] != "Transport" || result.Questions[0].OptionVariants[1][0] != "Layer 4" {
+	if len(result.Questions) != 1 || result.Questions[0].Options[1] != "Transport" || result.Questions[0].OptionWordings[1][0] != "Layer 4" {
 		t.Errorf("unexpected questions: %+v", result.Questions)
 	}
 }

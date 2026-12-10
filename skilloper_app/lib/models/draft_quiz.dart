@@ -5,9 +5,9 @@ class DraftQuestion {
   String question;
   List<String> alternativeQuestions;
   List<String> options;
-  List<String> extraOptions;
+  List<String> extraWrongAnswers;
   List<int> correctAnswers;
-  List<List<String>> optionVariants;
+  List<List<String>> optionWordings;
   String explanation;
   String code;
   String language;
@@ -27,9 +27,9 @@ class DraftQuestion {
     this.question = '',
     List<String>? alternativeQuestions,
     List<String>? options,
-    List<String>? extraOptions,
+    List<String>? extraWrongAnswers,
     List<int>? correctAnswers,
-    List<List<String>>? optionVariants,
+    List<List<String>>? optionWordings,
     this.explanation = '',
     this.code = '',
     this.language = '',
@@ -40,9 +40,9 @@ class DraftQuestion {
     this.isReplaced = false,
   }) : alternativeQuestions = alternativeQuestions ?? [],
        options = options ?? ['', ''],
-       extraOptions = extraOptions ?? [],
+       extraWrongAnswers = extraWrongAnswers ?? [],
        correctAnswers = correctAnswers ?? [],
-       optionVariants = optionVariants ?? [];
+       optionWordings = optionWordings ?? [];
 
   bool get isMultipleChoice => questionType == QuestionTypes.multipleChoice;
 
@@ -91,15 +91,15 @@ class DraftQuestion {
   void addOption() {
     if (options.length < QuizLimits.maxOptions) {
       options.add('');
-      optionVariants.add([]);
+      optionWordings.add([]);
     }
   }
 
   void removeOption(int index) {
     if (options.length > QuizLimits.minOptions) {
       options.removeAt(index);
-      if (index < optionVariants.length) {
-        optionVariants.removeAt(index);
+      if (index < optionWordings.length) {
+        optionWordings.removeAt(index);
       }
       final removed = index + 1;
       correctAnswers = correctAnswers
@@ -145,18 +145,18 @@ class DraftQuestion {
       json['alternative_questions'] = nonEmptyAltQuestions;
     }
 
-    final nonEmptyExtraOptions = extraOptions
+    final nonEmptyExtraWrongAnswers = extraWrongAnswers
         .where((o) => o.trim().isNotEmpty)
         .toList();
-    if (nonEmptyExtraOptions.isNotEmpty) {
-      json['extra_options'] = nonEmptyExtraOptions;
+    if (nonEmptyExtraWrongAnswers.isNotEmpty) {
+      json['extra_wrong_answers'] = nonEmptyExtraWrongAnswers;
     }
 
-    final filteredVariants = optionVariants
+    final filteredWordings = optionWordings
         .map((v) => v.where((s) => s.trim().isNotEmpty).toList())
         .toList();
-    if (filteredVariants.any((v) => v.isNotEmpty)) {
-      json['option_variants'] = filteredVariants;
+    if (filteredWordings.any((v) => v.isNotEmpty)) {
+      json['option_wordings'] = filteredWordings;
     }
 
     if (explanation.trim().isNotEmpty) {
@@ -191,11 +191,11 @@ class DraftQuestion {
         listEq(options, other.options) &&
         listEq(correctAnswers, other.correctAnswers) &&
         listEq(alternativeQuestions, other.alternativeQuestions) &&
-        listEq(extraOptions, other.extraOptions) &&
-        optionVariants.length == other.optionVariants.length &&
+        listEq(extraWrongAnswers, other.extraWrongAnswers) &&
+        optionWordings.length == other.optionWordings.length &&
         Iterable<int>.generate(
-          optionVariants.length,
-        ).every((i) => listEq(optionVariants[i], other.optionVariants[i]));
+          optionWordings.length,
+        ).every((i) => listEq(optionWordings[i], other.optionWordings[i]));
   }
 
   DraftQuestion copy() {
@@ -203,9 +203,9 @@ class DraftQuestion {
       question: question,
       alternativeQuestions: List.from(alternativeQuestions),
       options: List.from(options),
-      extraOptions: List.from(extraOptions),
+      extraWrongAnswers: List.from(extraWrongAnswers),
       correctAnswers: List.from(correctAnswers),
-      optionVariants: optionVariants.map(List<String>.from).toList(),
+      optionWordings: optionWordings.map(List<String>.from).toList(),
       explanation: explanation,
       code: code,
       language: language,
@@ -232,9 +232,9 @@ class DraftQuestion {
       question: q.question,
       alternativeQuestions: q.alternativeQuestions,
       options: List<String>.from(q.options),
-      extraOptions: q.extraOptions,
+      extraWrongAnswers: q.extraWrongAnswers,
       correctAnswers: answers,
-      optionVariants: q.optionVariants ?? [],
+      optionWordings: q.optionWordings ?? [],
       explanation: q.explanation ?? '',
       code: q.code ?? '',
       language: q.language ?? '',

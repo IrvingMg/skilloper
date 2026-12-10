@@ -29,7 +29,8 @@ Number of questions: 10-20
       "alternative_questions": ["Which protocol works at OSI Layer 4?"],
       "question_type": "single_choice",
       "options": ["HTTP", "TCP", "IP", "Ethernet"],
-      "option_variants": [[], ["Transmission Control Protocol"], [], []],
+      "option_wordings": [[], ["Transmission Control Protocol"], [], []],
+      "extra_wrong_answers": ["ICMP", "ARP"],
       "answer": ["2"],
       "explanation": "TCP operates at Layer 4 (transport)."
     },
@@ -38,7 +39,8 @@ Number of questions: 10-20
       "alternative_questions": ["Which HTTP verbs are part of the standard?"],
       "question_type": "multiple_choice",
       "options": ["GET", "POST", "FETCH", "DELETE"],
-      "option_variants": [["Retrieve data"], ["Submit data"], [], ["Remove resource"]],
+      "option_wordings": [[], [], [], []],
+      "extra_wrong_answers": ["PULL", "SEND"],
       "answer": ["1", "2", "4"],
       "explanation": "GET, POST, DELETE are HTTP methods. FETCH is a browser API."
     }
@@ -50,10 +52,10 @@ Number of questions: 10-20
 - answer: 1-based indices (["2"] = second option, ["1","3"] = first and third)
 - explanation: Say WHY the answer is correct, don't just restate it
 
-### Variant Fields (required)
+### Variety Fields (required)
 - alternative_questions: 1-2 rephrased versions per question
-- option_variants: ALWAYS expand acronyms (TCP, UDP, HTTP, TLS, gRPC); word reorder OK; no interpretive descriptions
-- extra_options: Additional wrong answers for shuffling
+- option_wordings: ALWAYS expand acronyms (TCP, UDP, HTTP, TLS, gRPC); word reorder OK; no interpretive descriptions
+- extra_wrong_answers: 1-3 more wrong answers, randomly swapped in for wrong options; [] if none is certainly wrong
 
 ### Other Fields
 - code + language: For code-based questions
@@ -78,14 +80,16 @@ Number of questions: 10-20
 - Check EVERY option against the notes — include ALL correct answers
 - If you can't find multiple correct answers, use single-choice instead
 
-## Variant Rules (Required)
+## Variety Rules (Required)
 
 For EVERY question:
 - alternative_questions: 1-2 rephrased versions
-- option_variants: MUST expand acronyms (TCP, UDP, HTTP, TLS, gRPC, API)
+- option_wordings: MUST expand acronyms (TCP, UDP, HTTP, TLS, gRPC, API)
+- extra_wrong_answers: clearly wrong per the notes, same topic and form as the options
 
-Safe: "TCP" → "Transmission Control Protocol", "Host-based routing" → "Routing based on host"
-NOT safe: "Kubelet" → "Node agent", "Scheduler" → "Pod placer" (interpretations)
+Safe wordings: "TCP" → "Transmission Control Protocol", "Host-based routing" → "Routing based on host"
+NOT safe wordings: "Kubelet" → "Node agent", "Scheduler" → "Pod placer" (interpretations)
+NEVER use a rewording of any option, especially a right one, as an extra wrong answer
 
 ## My Notes
 
@@ -104,7 +108,8 @@ NOT safe: "Kubelet" → "Node agent", "Scheduler" → "Pod placer" (interpretati
       "alternative_questions": ["How do you declare a constant in Go?"],
       "question_type": "single_choice",
       "options": ["var", "let", "const", "define"],
-      "option_variants": [["variable"], [], ["constant"], []],
+      "option_wordings": [[], [], [], []],
+      "extra_wrong_answers": ["final", "static"],
       "answer": ["3"],
       "explanation": "The 'const' keyword declares constants in Go."
     },

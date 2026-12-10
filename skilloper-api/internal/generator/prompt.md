@@ -18,11 +18,11 @@ For optional text fields that don't apply (such as `code` and `language`), use a
   - Multi-choice: multiple indices, e.g., `["1", "3", "4"]`
 - `explanation`: Why correct answers are correct. Say WHY, don't just restate the answer. Write as standalone text — no references to "the notes" or "the document".
 
-### Variant Fields (add to every question)
+### Variety Fields (add to every question)
 
 - `alternative_questions`: Add 1-2 rephrased versions of the question
-- `option_variants`: Add synonyms/expanded forms for options (array of arrays — one per option)
-- `extra_options`: Additional wrong answers for shuffling variety
+- `option_wordings`: Other wordings of each option, such as expanded acronyms (array of arrays — one per option)
+- `extra_wrong_answers`: More wrong answers. Each time the question is shown, some wrong options are randomly swapped for these
 
 ### Other Optional Fields
 
@@ -113,15 +113,16 @@ RIGHT: options: ["TCP", "UDP", "ICMP", "ARP"], answer: ["1", "2"]
 - If you cannot find multiple independently correct answers, use single-choice instead
 - Each correct answer must be verifiable from the notes
 
-## Variant Generation (Required)
+## Variety Generation (Required)
 
 For EVERY question, add:
 1. `alternative_questions`: 1-2 rephrased versions of the question
-2. `option_variants`: Array with one entry per option — MOST options should have at least one variant
+2. `option_wordings`: Array with one entry per option — MOST options should have at least one wording
+3. `extra_wrong_answers`: 1-3 more wrong answers, or `[]` when no safe one exists
 
-### option_variants: Expand acronyms, reorder words
+### option_wordings: Expand acronyms, reorder words
 
-ALWAYS expand acronyms — this is the most valuable type of variant:
+ALWAYS expand acronyms — this is the most valuable type of wording:
 
 | Acronym | MUST expand to |
 |---------|----------------|
@@ -146,11 +147,31 @@ Do NOT use interpretive descriptions:
 Example:
 ```
 "options": ["TCP", "UDP", "Host-based routing", "Kubelet"],
-"option_variants": [
+"option_wordings": [
   ["Transmission Control Protocol"],     // Acronym expansion - GOOD
   ["User Datagram Protocol"],            // Acronym expansion - GOOD
   ["Routing based on host"],             // Word reorder - GOOD
-  []                                     // No safe variant - use []
+  []                                     // No safe wording - use []
+]
+```
+
+### extra_wrong_answers: Clearly wrong, never a disguised right answer
+
+These are shown to the user in place of other wrong options, so a mistake here marks a correct answer as wrong. Each extra wrong answer must:
+- Be clearly wrong according to the notes, but plausible: use terms from the same topic
+- NOT be a rewording, expansion, abbreviation or synonym of ANY option, especially a right answer
+- NOT repeat another extra wrong answer
+- Fit the same form as the options (a protocol among protocols, a number among numbers)
+
+If you cannot find one that is certainly wrong, use `[]`.
+
+Example:
+```
+"options": ["TCP", "UDP", "IP", "Ethernet"],   // right answer: TCP
+"extra_wrong_answers": [
+  "ICMP",                                // Another protocol, clearly wrong - GOOD
+  "ARP",                                 // Another protocol, clearly wrong - GOOD
+  "Transmission Control Protocol"        // Rewording of the right answer - BAD, never do this
 ]
 ```
 
@@ -160,11 +181,12 @@ Before outputting, check:
 
 1. **Source fidelity**: Every fact comes from the notes — nothing invented or assumed
 2. **Standalone content**: No question or explanation references "the notes", "the section", or "the table"
-3. **Variants present**: `alternative_questions` on every question; acronyms MUST be expanded (TCP, UDP, HTTP, TLS, gRPC, etc.); no interpretive descriptions
-4. **Answer completeness**: For multi-choice, verified ALL options and included every correct one
-5. **Correct-count variety**: Multi-choice questions have different numbers of correct answers
-6. **Topic coverage**: Major topics from notes are represented
-7. **Explanations**: Each explains WHY the answer is correct (not just restates it)
-8. **Format**: `question_type` matches answer count; indices are 1-based; valid JSON
+3. **Variety present**: `alternative_questions` on every question; acronyms MUST be expanded (TCP, UDP, HTTP, TLS, gRPC, etc.); no interpretive descriptions
+4. **Extra wrong answers are safe**: each is certainly wrong per the notes and is not a rewording of any option
+5. **Answer completeness**: For multi-choice, verified ALL options and included every correct one
+6. **Correct-count variety**: Multi-choice questions have different numbers of correct answers
+7. **Topic coverage**: Major topics from notes are represented
+8. **Explanations**: Each explains WHY the answer is correct (not just restates it)
+9. **Format**: `question_type` matches answer count; indices are 1-based; valid JSON
 
 If any check fails, fix before outputting.

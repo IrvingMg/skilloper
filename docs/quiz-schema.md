@@ -32,8 +32,8 @@ The user-friendly format with 1-based indexing and simplified `answer` field.
       "code": "console.log(2+2);",
       "language": "javascript",
       "alternative_questions": ["Calculate 2+2"],
-      "extra_options": ["5", "6"],
-      "option_variants": [[], [], [], ["four", "IV"]]
+      "extra_wrong_answers": ["5", "6"],
+      "option_wordings": [[], [], [], ["four", "IV"]]
     }
   ]
 }
@@ -56,8 +56,8 @@ The user-friendly format with 1-based indexing and simplified `answer` field.
 | `code` | No | Code snippet |
 | `language` | No | Syntax highlighting (e.g., "javascript") |
 | `alternative_questions` | No | Alternative phrasings |
-| `extra_options` | No | Additional distractor options |
-| `option_variants` | No | Text variants per option: `option_variants[i]` = variants for `options[i]` |
+| `extra_wrong_answers` | No | More wrong answers. Each attempt, wrong options are randomly swapped for these |
+| `option_wordings` | No | Alternative wordings per option: `option_wordings[i]` = wordings for `options[i]` |
 
 ---
 
@@ -84,9 +84,9 @@ The internal API format with 0-based indexing. Used by the UI wizard and API con
       "code": "string (optional)",
       "language": "string (optional)",
       "options": ["string", "string", "string"] (required),
-      "extra_options": ["string", "string"] (optional),
+      "extra_wrong_answers": ["string", "string"] (optional),
       "correct_answers": [0] (required, 0-based indices - single element for single_choice, multiple for multiple_choice),
-      "option_variants": [["variant1"], [], ["variant1", "variant2"]] (optional),
+      "option_wordings": [["wording1"], [], ["wording1", "wording2"]] (optional),
       "explanation": "string (optional)"
     }
   ]
@@ -114,9 +114,9 @@ The internal API format with 0-based indexing. Used by the UI wizard and API con
 | `code` | string | No | Code snippet to display with the question |
 | `language` | string | No | Programming language for syntax highlighting (e.g., "javascript", "python", "go") |
 | `options` | array | Yes | Answer choices (must not exceed `max_options`) |
-| `extra_options` | array | No | Additional distractor options for shuffling variety |
+| `extra_wrong_answers` | array | No | More wrong answers. Each attempt, the wrong options are picked at random from the original wrong options plus these; right answers never change. Entries that match an option or wording are ignored |
 | `correct_answers` | array | Yes | **Required.** Array of 0-based indices. Single element `[2]` for single_choice, multiple elements `[0, 1, 3]` for multiple_choice |
-| `option_variants` | 2D array | No | Text variants per option: `option_variants[i]` contains alternative texts for `options[i]` |
+| `option_wordings` | 2D array | No | Alternative wordings per option: `option_wordings[i]` contains other wordings of `options[i]` (for example, an expanded acronym) |
 | `explanation` | string | No | Explanation shown after answering, describing why the answer is correct |
 
 ## Limits
@@ -130,7 +130,7 @@ The internal API format with 0-based indexing. Used by the UI wizard and API con
 | Max title length | 255 | Maximum characters for title |
 | Max description length | 1000 | Maximum characters for description |
 | Max alternative questions | 10 | Maximum alternative phrasings per question |
-| Max extra options | 20 | Maximum additional distractor options per question |
+| Max extra wrong answers | 20 | Maximum extra wrong answers per question |
 
 ---
 
@@ -138,7 +138,7 @@ The internal API format with 0-based indexing. Used by the UI wizard and API con
 
 - **Answer Indexing**: Simple JSON uses 1-based indices (user-friendly). Internal JSON uses 0-based indices (programmatic). The server converts automatically on import
 - **Hybrid Shuffling for Variety**:
-  - **Backend**: Randomly selects from `alternative_questions` and `option_variants` for text variety
+  - **Backend**: Randomly selects from `alternative_questions` and `option_wordings` for text variety, and swaps wrong options for `extra_wrong_answers` (right answers keep their position)
   - **Frontend**: Shuffles option display order while mapping selections back to original indices
   - **Result**: Each quiz attempt feels different while maintaining correct server-side validation
 - **Question Order**: Questions maintain their original order
@@ -172,9 +172,9 @@ See [api-endpoints.md](api-endpoints.md) for details on the secure answer valida
       "code": "console.log(typeof null);",
       "language": "javascript",
       "options": ["null", "undefined", "object", "boolean"],
-      "extra_options": ["string", "number"],
+      "extra_wrong_answers": ["string", "number"],
       "correct_answers": [2],
-      "option_variants": [[], [], ["object type", "the object string"], []],
+      "option_wordings": [[], [], ["object type", "the object string"], []],
       "explanation": "typeof null returns \"object\" due to a JavaScript quirk"
     }
   ]
@@ -186,11 +186,11 @@ See [api-endpoints.md](api-endpoints.md) for details on the secure answer valida
 {
   "question_type": "multiple_choice",
   "question": "Which are valid JavaScript data types?",
-  "options": ["string", "number", "boolean", "object"],
-  "extra_options": ["undefined", "symbol", "bigint"],
-  "correct_answers": [0, 1, 2, 3],
-  "option_variants": [["text"], ["numeric", "integer"], ["bool"], ["Object"]],
-  "explanation": "All listed options are valid JavaScript primitive and non-primitive types"
+  "options": ["string", "number", "boolean", "integer"],
+  "extra_wrong_answers": ["char", "float", "double"],
+  "correct_answers": [0, 1, 2],
+  "option_wordings": [["String"], ["Number"], ["Boolean"], []],
+  "explanation": "string, number and boolean are JavaScript primitive types. JavaScript has no separate integer, char, float or double types: all numbers are of type number"
 }
 ```
 

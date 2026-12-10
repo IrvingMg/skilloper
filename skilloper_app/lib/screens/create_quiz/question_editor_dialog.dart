@@ -28,8 +28,8 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
   late TextEditingController _codeController;
   late TextEditingController _languageController;
   late List<TextEditingController> _altQuestionControllers;
-  late List<TextEditingController> _extraOptionControllers;
-  late List<List<TextEditingController>> _optionVariantControllers;
+  late List<TextEditingController> _extraWrongAnswerControllers;
+  late List<List<TextEditingController>> _optionWordingControllers;
   bool _isMultipleChoice = false;
   bool _showAdvanced = false;
   String? _errorMessage;
@@ -48,24 +48,24 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
     _altQuestionControllers = _question.alternativeQuestions
         .map((q) => TextEditingController(text: q))
         .toList();
-    _extraOptionControllers = _question.extraOptions
+    _extraWrongAnswerControllers = _question.extraWrongAnswers
         .map((o) => TextEditingController(text: o))
         .toList();
-    _optionVariantControllers = [];
+    _optionWordingControllers = [];
     for (int i = 0; i < _question.options.length; i++) {
-      final variants = (i < _question.optionVariants.length)
-          ? _question.optionVariants[i]
+      final wordings = (i < _question.optionWordings.length)
+          ? _question.optionWordings[i]
           : <String>[];
-      _optionVariantControllers.add(
-        variants.map((v) => TextEditingController(text: v)).toList(),
+      _optionWordingControllers.add(
+        wordings.map((v) => TextEditingController(text: v)).toList(),
       );
     }
     _isMultipleChoice = _question.isMultipleChoice;
     _showAdvanced =
         _question.code.isNotEmpty ||
         _question.alternativeQuestions.isNotEmpty ||
-        _question.extraOptions.isNotEmpty ||
-        _optionVariantControllers.any((v) => v.isNotEmpty);
+        _question.extraWrongAnswers.isNotEmpty ||
+        _optionWordingControllers.any((v) => v.isNotEmpty);
   }
 
   @override
@@ -80,11 +80,11 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
     for (final c in _altQuestionControllers) {
       c.dispose();
     }
-    for (final c in _extraOptionControllers) {
+    for (final c in _extraWrongAnswerControllers) {
       c.dispose();
     }
-    for (final optionVariants in _optionVariantControllers) {
-      for (final c in optionVariants) {
+    for (final optionWordings in _optionWordingControllers) {
+      for (final c in optionWordings) {
         c.dispose();
       }
     }
@@ -100,10 +100,10 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
     _question.alternativeQuestions = _altQuestionControllers
         .map((c) => c.text)
         .toList();
-    _question.extraOptions = _extraOptionControllers
+    _question.extraWrongAnswers = _extraWrongAnswerControllers
         .map((c) => c.text)
         .toList();
-    _question.optionVariants = _optionVariantControllers
+    _question.optionWordings = _optionWordingControllers
         .map((controllers) => controllers.map((c) => c.text).toList())
         .toList();
   }
@@ -112,7 +112,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
     if (_optionControllers.length < widget.maxOptions) {
       setState(() {
         _optionControllers.add(TextEditingController());
-        _optionVariantControllers.add([]);
+        _optionWordingControllers.add([]);
         _question.addOption();
       });
     }
@@ -123,11 +123,11 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
       setState(() {
         _optionControllers[index].dispose();
         _optionControllers.removeAt(index);
-        if (index < _optionVariantControllers.length) {
-          for (final c in _optionVariantControllers[index]) {
+        if (index < _optionWordingControllers.length) {
+          for (final c in _optionWordingControllers[index]) {
             c.dispose();
           }
-          _optionVariantControllers.removeAt(index);
+          _optionWordingControllers.removeAt(index);
         }
         _question.removeOption(index);
       });
@@ -147,33 +147,33 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
     });
   }
 
-  void _addExtraOption() {
+  void _addExtraWrongAnswer() {
     setState(() {
-      _extraOptionControllers.add(TextEditingController());
+      _extraWrongAnswerControllers.add(TextEditingController());
     });
   }
 
-  void _removeExtraOption(int index) {
+  void _removeExtraWrongAnswer(int index) {
     setState(() {
-      _extraOptionControllers[index].dispose();
-      _extraOptionControllers.removeAt(index);
+      _extraWrongAnswerControllers[index].dispose();
+      _extraWrongAnswerControllers.removeAt(index);
     });
   }
 
-  void _addOptionVariant(int optionIndex) {
+  void _addOptionWording(int optionIndex) {
     setState(() {
-      if (optionIndex < _optionVariantControllers.length) {
-        _optionVariantControllers[optionIndex].add(TextEditingController());
+      if (optionIndex < _optionWordingControllers.length) {
+        _optionWordingControllers[optionIndex].add(TextEditingController());
       }
     });
   }
 
-  void _removeOptionVariant(int optionIndex, int variantIndex) {
+  void _removeOptionWording(int optionIndex, int wordingIndex) {
     setState(() {
-      if (optionIndex < _optionVariantControllers.length &&
-          variantIndex < _optionVariantControllers[optionIndex].length) {
-        _optionVariantControllers[optionIndex][variantIndex].dispose();
-        _optionVariantControllers[optionIndex].removeAt(variantIndex);
+      if (optionIndex < _optionWordingControllers.length &&
+          wordingIndex < _optionWordingControllers[optionIndex].length) {
+        _optionWordingControllers[optionIndex][wordingIndex].dispose();
+        _optionWordingControllers[optionIndex].removeAt(wordingIndex);
       }
     });
   }
@@ -599,35 +599,38 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                         children: [
                           const Expanded(
                             child: Text(
-                              'Extra Options',
+                              'Extra Wrong Answers',
                               style: TextStyle(fontWeight: FontWeight.w500),
                             ),
                           ),
                           TextButton.icon(
-                            onPressed: _addExtraOption,
+                            onPressed: _addExtraWrongAnswer,
                             icon: const Icon(Icons.add, size: AppIconSizes.md),
                             label: const Text('Add'),
                           ),
                         ],
                       ),
                       const Text(
-                        'Additional distractor options for variety',
+                        'More incorrect answers, beyond the options above',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      ...List.generate(_extraOptionControllers.length, (index) {
+                      ...List.generate(_extraWrongAnswerControllers.length, (
+                        index,
+                      ) {
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Row(
                             children: [
                               Expanded(
                                 child: TextField(
-                                  controller: _extraOptionControllers[index],
+                                  controller:
+                                      _extraWrongAnswerControllers[index],
                                   decoration: InputDecoration(
-                                    hintText: 'Extra option ${index + 1}',
+                                    hintText: 'Wrong answer ${index + 1}',
                                     border: const OutlineInputBorder(),
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -641,7 +644,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                                   Icons.remove_circle_outline,
                                   color: AppColors.error,
                                 ),
-                                onPressed: () => _removeExtraOption(index),
+                                onPressed: () => _removeExtraWrongAnswer(index),
                               ),
                             ],
                           ),
@@ -649,11 +652,11 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                       }),
                       const SizedBox(height: 16),
                       const Text(
-                        'Option Variants',
+                        'Alternative Option Wording',
                         style: TextStyle(fontWeight: FontWeight.w500),
                       ),
                       const Text(
-                        'Alternative text for each option (picked randomly)',
+                        'Other ways to word each option above. One wording is picked at random each time',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary,
@@ -668,9 +671,9 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                           return const SizedBox.shrink();
                         }
 
-                        final variants =
-                            optionIndex < _optionVariantControllers.length
-                            ? _optionVariantControllers[optionIndex]
+                        final wordings =
+                            optionIndex < _optionWordingControllers.length
+                            ? _optionWordingControllers[optionIndex]
                             : <TextEditingController>[];
 
                         return Padding(
@@ -692,7 +695,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                                   ),
                                   TextButton.icon(
                                     onPressed: () =>
-                                        _addOptionVariant(optionIndex),
+                                        _addOptionWording(optionIndex),
                                     icon: const Icon(
                                       Icons.add,
                                       size: AppIconSizes.sm,
@@ -701,7 +704,7 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                                   ),
                                 ],
                               ),
-                              ...List.generate(variants.length, (variantIndex) {
+                              ...List.generate(wordings.length, (wordingIndex) {
                                 return Padding(
                                   padding: const EdgeInsets.only(
                                     left: 16,
@@ -711,10 +714,10 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                                     children: [
                                       Expanded(
                                         child: TextField(
-                                          controller: variants[variantIndex],
+                                          controller: wordings[wordingIndex],
                                           decoration: InputDecoration(
                                             hintText:
-                                                'Variant ${variantIndex + 1}',
+                                                'Alternative wording ${wordingIndex + 1}',
                                             border: const OutlineInputBorder(),
                                             contentPadding:
                                                 const EdgeInsets.symmetric(
@@ -730,9 +733,9 @@ class _QuestionEditorDialogState extends State<QuestionEditorDialog> {
                                           color: AppColors.error,
                                           size: AppIconSizes.md,
                                         ),
-                                        onPressed: () => _removeOptionVariant(
+                                        onPressed: () => _removeOptionWording(
                                           optionIndex,
-                                          variantIndex,
+                                          wordingIndex,
                                         ),
                                       ),
                                     ],
