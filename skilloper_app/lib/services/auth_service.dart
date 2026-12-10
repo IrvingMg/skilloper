@@ -39,6 +39,9 @@ class User {
   }
 
   bool get isPremium => plan == Plan.premium;
+
+  /// The server names a Provider only to Premium users while generation is on.
+  bool get generationAvailable => generationProvider != null;
 }
 
 class AuthException implements Exception {

@@ -67,7 +67,8 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
 
   bool get _isEditMode => _draft.isEditMode;
   WizardStep get _step => _steps[_currentStep];
-  bool get _canGenerate => AuthService().currentUser?.isPremium ?? false;
+  bool get _generationAvailable =>
+      AuthService().currentUser?.generationAvailable ?? false;
 
   @override
   void initState() {
@@ -672,7 +673,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (_canGenerate)
+                if (_generationAvailable)
                   OutlinedButton.icon(
                     onPressed: _generateMore,
                     icon: const Icon(Icons.auto_awesome),
@@ -736,7 +737,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
                 question: q,
                 onEdit: () => _editQuestion(index),
                 onDelete: () => _deleteQuestion(index),
-                onRegenerate: _canGenerate
+                onRegenerate: _generationAvailable
                     ? () => _regenerateQuestion(index)
                     : null,
                 onClearRating: () => setState(

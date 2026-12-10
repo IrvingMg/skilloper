@@ -23,4 +23,15 @@ void main() {
     expect(User.fromJson(userJson(null)).plan, Plan.free);
     expect(AdminUser.fromJson(userJson('gold')).plan, Plan.free);
   });
+
+  test('may generate only when the server names a Provider', () {
+    final on = {...userJson('premium'), 'generation_provider': 'Anthropic'};
+    expect(User.fromJson(on).generationAvailable, isTrue);
+    expect(
+      User.fromJson(userJson('premium')).generationAvailable,
+      isFalse,
+      reason: 'generation is off on the server',
+    );
+    expect(User.fromJson(userJson('free')).generationAvailable, isFalse);
+  });
 }

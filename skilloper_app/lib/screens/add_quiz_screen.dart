@@ -23,7 +23,7 @@ enum _ResumeChoice { resume, discard, startNew }
 
 class _AddQuizScreenState extends State<AddQuizScreen> {
   final ApiService _apiService = ApiService();
-  bool _isPremium = AuthService().currentUser?.isPremium ?? false;
+  User? _user = AuthService().currentUser;
 
   @override
   void initState() {
@@ -34,7 +34,7 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
   Future<void> _refreshAccess() async {
     try {
       final user = await _apiService.refreshCurrentUser();
-      if (mounted) setState(() => _isPremium = user.isPremium);
+      if (mounted) setState(() => _user = user);
     } on Exception {
       // Keep the cached value; the server checks access anyway.
     }
@@ -56,14 +56,16 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
         color: AppColors.info,
         onTap: () => _open(const ImportScreen()),
       ),
-      _OptionCard(
-        icon: Icons.auto_awesome,
-        title: 'Generate',
-        description: 'Write questions from your study notes with AI',
-        color: AppColors.success,
-        onTap: _isPremium ? _startGenerate : null,
-        disabledNote: 'Premium feature',
-      ),
+      // Free users see it as a Premium feature; Premium users don't see it while generation is off.
+      if (!(_user?.isPremium ?? false) || _user!.generationAvailable)
+        _OptionCard(
+          icon: Icons.auto_awesome,
+          title: 'Generate',
+          description: 'Write questions from your study notes with AI',
+          color: AppColors.success,
+          onTap: (_user?.generationAvailable ?? false) ? _startGenerate : null,
+          disabledNote: 'Premium feature',
+        ),
     ];
   }
 
