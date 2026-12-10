@@ -12,7 +12,7 @@ type User struct {
 	Username            string     `json:"username" gorm:"uniqueIndex;not null;size:30"`
 	PasswordHash        string     `json:"-" gorm:"not null;size:60"` // bcrypt hash is always 60 chars
 	IsAdmin             bool       `json:"is_admin" gorm:"default:false"`
-	CanGenerate         bool       `json:"can_generate" gorm:"not null;default:false"`
+	Plan                string     `json:"plan" gorm:"not null;default:'free';size:10"`
 	FailedAttempts      int        `json:"-" gorm:"default:0"`
 	LockedUntil         *time.Time `json:"-"`
 	TokensInvalidatedAt *time.Time `json:"-" gorm:"index"`
@@ -44,32 +44,51 @@ type LoginRequest struct {
 }
 
 type UserResponse struct {
-	ID          uint   `json:"id"`
-	Username    string `json:"username"`
-	IsAdmin     bool   `json:"is_admin"`
-	CanGenerate bool   `json:"can_generate"`
+	ID       uint   `json:"id"`
+	Username string `json:"username"`
+	IsAdmin  bool   `json:"is_admin"`
+	Plan     string `json:"plan"`
 	// GenerationProvider names the Provider in GET /users/me, so the app can say where Study Notes go.
 	GenerationProvider string    `json:"generation_provider,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }
 
-// MayGenerate reports whether the user can start Generations; admins always can.
-func (u *User) MayGenerate() bool {
-	return u.IsAdmin || u.CanGenerate
+const (
+	PlanFree    = "free"
+	PlanPremium = "premium"
+)
+
+func ValidPlan(plan string) bool {
+	return plan == PlanFree || plan == PlanPremium
+}
+
+// EffectivePlan is the stored Plan, except that admins are always Premium.
+func (u *User) EffectivePlan() string {
+	if u.IsAdmin {
+		return PlanPremium
+	}
+	if u.Plan == "" {
+		return PlanFree
+	}
+	return u.Plan
+}
+
+func (u *User) IsPremium() bool {
+	return u.EffectivePlan() == PlanPremium
 }
 
 func NewUserResponse(u User) UserResponse {
 	return UserResponse{
-		ID:          u.ID,
-		Username:    u.Username,
-		IsAdmin:     u.IsAdmin,
-		CanGenerate: u.MayGenerate(),
-		CreatedAt:   u.CreatedAt,
+		ID:        u.ID,
+		Username:  u.Username,
+		IsAdmin:   u.IsAdmin,
+		Plan:      u.EffectivePlan(),
+		CreatedAt: u.CreatedAt,
 	}
 }
 
 type UpdateUserRequest struct {
-	CanGenerate *bool `json:"can_generate"`
+	Plan *string `json:"plan"`
 }
 
 type LoginResponse struct {

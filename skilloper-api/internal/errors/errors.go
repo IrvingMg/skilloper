@@ -367,6 +367,12 @@ var (
 		Message: "user not found",
 	}
 
+	ErrInvalidPlan = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INVALID_PLAN",
+		Message: "plan must be 'free' or 'premium'",
+	}
+
 	ErrInvalidUserID = &AppError{
 		Type:    ErrTypeValidation,
 		Code:    "INVALID_USER_ID",
@@ -380,10 +386,10 @@ var (
 		Message: "quiz generation is currently turned off",
 	}
 
-	ErrGenerationNotAllowed = &AppError{
+	ErrPremiumRequired = &AppError{
 		Type:    ErrTypeAuthorization,
-		Code:    "GENERATION_NOT_ALLOWED",
-		Message: "you don't have access to quiz generation",
+		Code:    "PREMIUM_REQUIRED",
+		Message: "quiz generation is a Premium feature",
 	}
 
 	ErrGenerationAlreadyPending = &AppError{

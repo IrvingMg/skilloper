@@ -178,7 +178,7 @@ func TestGenerationRefusals(t *testing.T) {
 	plain := api.createUser("plain_user", false)
 	alice := api.createUser("alice_user", true)
 
-	plain.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusForbidden, "GENERATION_NOT_ALLOWED")
+	plain.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusForbidden, "PREMIUM_REQUIRED")
 	alice.do(http.MethodPost, "/api/v1/generations", newGeneration("   ", 1)).expectError(http.StatusBadRequest, "STUDY_NOTES_REQUIRED")
 	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(strings.Repeat("x", 101), 1)).expectError(http.StatusBadRequest, "STUDY_NOTES_TOO_LARGE")
 	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 31)).expectError(http.StatusBadRequest, "INVALID_QUESTION_COUNT")
@@ -247,7 +247,7 @@ func TestGenerationQuotaEndpoint(t *testing.T) {
 	if admin["unlimited"] != true {
 		t.Errorf("admins are unlimited: %v", admin)
 	}
-	plain.do(http.MethodGet, "/api/v1/generations/quota", nil).expectError(http.StatusForbidden, "GENERATION_NOT_ALLOWED")
+	plain.do(http.MethodGet, "/api/v1/generations/quota", nil).expectError(http.StatusForbidden, "PREMIUM_REQUIRED")
 }
 
 func TestSavingGeneratedDraftKeepsStudyNotes(t *testing.T) {

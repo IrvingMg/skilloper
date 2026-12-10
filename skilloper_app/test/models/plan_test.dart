@@ -1,0 +1,26 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:skilloper_app/models/admin_user.dart';
+import 'package:skilloper_app/models/plan.dart';
+import 'package:skilloper_app/services/auth_service.dart';
+
+void main() {
+  Map<String, dynamic> userJson(Object? plan) => {
+    'id': 2,
+    'username': 'alice_user',
+    'is_admin': false,
+    'created_at': '2026-12-10T10:00:00Z',
+    'plan': ?plan,
+  };
+
+  test('reads the Plan from the user JSON', () {
+    expect(User.fromJson(userJson('premium')).plan, Plan.premium);
+    expect(User.fromJson(userJson('premium')).isPremium, isTrue);
+    expect(User.fromJson(userJson('free')).isPremium, isFalse);
+    expect(AdminUser.fromJson(userJson('premium')).plan, Plan.premium);
+  });
+
+  test('treats a missing or unknown Plan as Free', () {
+    expect(User.fromJson(userJson(null)).plan, Plan.free);
+    expect(AdminUser.fromJson(userJson('gold')).plan, Plan.free);
+  });
+}

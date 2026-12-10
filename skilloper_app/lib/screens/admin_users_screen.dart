@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/admin_user.dart';
+import '../models/plan.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/date_formatter.dart';
 import '../utils/snackbar_helper.dart';
 
-/// Admin-only list of users with a switch for generation access.
+/// Admin-only list of users with a control for each user's Plan.
 class AdminUsersScreen extends StatefulWidget {
   const AdminUsersScreen({super.key});
 
@@ -42,10 +43,10 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
-  Future<void> _setCanGenerate(AdminUser user, bool value) async {
+  Future<void> _setPlan(AdminUser user, Plan plan) async {
     setState(() => _updating.add(user.id));
     try {
-      final updated = await _apiService.setCanGenerate(user.id, value);
+      final updated = await _apiService.setPlan(user.id, plan);
       if (mounted) {
         setState(() {
           _users = [
@@ -92,22 +93,31 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, index) {
           final user = _users[index];
-          return SwitchListTile(
+          return ListTile(
             title: Text(user.username),
             subtitle: Text(
-              user.isAdmin
-                  ? 'Admin · can always generate'
-                  : user.canGenerate
-                  ? 'Can generate quizzes'
-                  : 'No generation access',
+              user.isAdmin ? 'Admin · always Premium' : user.plan.label,
             ),
-            secondary: Icon(
+            leading: Icon(
               user.isAdmin ? Icons.admin_panel_settings : Icons.person_outline,
             ),
-            value: user.canGenerate,
-            onChanged: user.isAdmin || _updating.contains(user.id)
+            trailing: user.isAdmin
                 ? null
-                : (v) => _setCanGenerate(user, v),
+                : DropdownButton<Plan>(
+                    value: user.plan,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final plan in Plan.values)
+                        DropdownMenuItem(value: plan, child: Text(plan.label)),
+                    ],
+                    onChanged: _updating.contains(user.id)
+                        ? null
+                        : (plan) {
+                            if (plan != null && plan != user.plan) {
+                              _setPlan(user, plan);
+                            }
+                          },
+                  ),
           );
         },
       ),

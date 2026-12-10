@@ -23,7 +23,7 @@ enum _ResumeChoice { resume, discard, startNew }
 
 class _AddQuizScreenState extends State<AddQuizScreen> {
   final ApiService _apiService = ApiService();
-  bool _canGenerate = AuthService().currentUser?.canGenerate ?? false;
+  bool _isPremium = AuthService().currentUser?.isPremium ?? false;
 
   @override
   void initState() {
@@ -34,7 +34,7 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
   Future<void> _refreshAccess() async {
     try {
       final user = await _apiService.refreshCurrentUser();
-      if (mounted) setState(() => _canGenerate = user.canGenerate);
+      if (mounted) setState(() => _isPremium = user.isPremium);
     } on Exception {
       // Keep the cached value; the server checks access anyway.
     }
@@ -56,14 +56,14 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
         color: AppColors.info,
         onTap: () => _open(const ImportScreen()),
       ),
-      if (_canGenerate)
-        _OptionCard(
-          icon: Icons.auto_awesome,
-          title: 'Generate',
-          description: 'Write questions from your study notes with AI',
-          color: AppColors.success,
-          onTap: _startGenerate,
-        ),
+      _OptionCard(
+        icon: Icons.auto_awesome,
+        title: 'Generate',
+        description: 'Write questions from your study notes with AI',
+        color: AppColors.success,
+        onTap: _isPremium ? _startGenerate : null,
+        disabledNote: 'Premium feature',
+      ),
     ];
   }
 
@@ -214,7 +214,10 @@ class _OptionCard extends StatelessWidget {
   final String title;
   final String description;
   final Color color;
-  final VoidCallback onTap;
+
+  /// Null shows the card disabled, with [disabledNote] in place of the arrow.
+  final VoidCallback? onTap;
+  final String? disabledNote;
 
   const _OptionCard({
     required this.icon,
@@ -222,10 +225,13 @@ class _OptionCard extends StatelessWidget {
     required this.description,
     required this.color,
     required this.onTap,
+    this.disabledNote,
   });
 
   @override
   Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled ? this.color : AppColors.textSecondary;
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(
@@ -269,7 +275,28 @@ class _OptionCard extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
-              Icon(Icons.arrow_forward, color: color, size: AppIconSizes.xxl),
+              if (enabled || disabledNote == null)
+                Icon(Icons.arrow_forward, color: color, size: AppIconSizes.xxl)
+              else
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.lock_outline,
+                      color: color,
+                      size: AppIconSizes.md,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      disabledNote!,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),

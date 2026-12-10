@@ -106,8 +106,8 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 	if err := s.db.First(&user, userID).Error; err != nil {
 		return nil, apperrors.ErrUnauthorized
 	}
-	if !user.MayGenerate() {
-		return nil, apperrors.ErrGenerationNotAllowed
+	if !user.IsPremium() {
+		return nil, apperrors.ErrPremiumRequired
 	}
 
 	if len(req.Focus) > models.MaxGenerationFocusLength {
@@ -207,8 +207,8 @@ func (s *GenerationService) Quota(userID uint) (*models.GenerationQuotaResponse,
 	if err := s.db.First(&user, userID).Error; err != nil {
 		return nil, apperrors.ErrUnauthorized
 	}
-	if !user.MayGenerate() {
-		return nil, apperrors.ErrGenerationNotAllowed
+	if !user.IsPremium() {
+		return nil, apperrors.ErrPremiumRequired
 	}
 	if user.IsAdmin {
 		return &models.GenerationQuotaResponse{Unlimited: true}, nil

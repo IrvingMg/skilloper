@@ -61,8 +61,8 @@ All other endpoints require a valid JWT token:
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/users` | List all users with `is_admin` and `can_generate` |
-| `PATCH` | `/users/{id}` | Turn generation access on or off: `{"can_generate": true}` |
+| `GET` | `/users` | List all users with `is_admin` and `plan` |
+| `PATCH` | `/users/{id}` | Set a user's Plan: `{"plan": "premium"}` |
 
 Non-admins get `403` with code `ADMIN_REQUIRED`.
 
@@ -275,7 +275,7 @@ curl http://localhost:8080/api/v1/users/me \
   -H "Authorization: Bearer <token>"
 ```
 
-The response includes `can_generate`, which is always `true` for admins. When the user can generate and generation is enabled, it also includes `generation_provider`, the Provider's display name (`OpenAI` or `Anthropic`), so the app can say where Study Notes are sent.
+The response includes `plan`, `free` or `premium`, which is always `premium` for admins. When the user is Premium and generation is enabled, it also includes `generation_provider`, the Provider's display name (`OpenAI` or `Anthropic`), so the app can say where Study Notes are sent.
 
 ### List Users (Admin)
 ```bash
@@ -286,17 +286,21 @@ curl http://localhost:8080/api/v1/users \
 **Response:**
 ```json
 [
-  {"id": 2, "username": "alice_user", "is_admin": false, "can_generate": false, "created_at": "..."}
+  {"id": 2, "username": "alice_user", "is_admin": false, "plan": "free", "created_at": "..."}
 ]
 ```
 
-### Grant Generation Access (Admin)
+`plan` is the effective Plan: admins are listed as `premium` whatever is stored.
+
+### Set Plan (Admin)
 ```bash
 curl -X PATCH http://localhost:8080/api/v1/users/2 \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <admin-token>" \
-  -d '{"can_generate": true}'
+  -d '{"plan": "premium"}'
 ```
+
+`plan` must be `free` or `premium` (`INVALID_PLAN`). Setting an admin's Plan is stored but has no effect while they are an admin.
 
 ### Logout
 ```bash
@@ -495,7 +499,7 @@ Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answ
 
 ### Generate a Quiz from Study Notes
 
-Requires `GENERATION_ENABLED=true` and generation access (admins, or users an admin enabled with `PATCH /users/{id}`). Study Notes are sent to the Provider set by `GENERATION_PROVIDER` (OpenAI or Anthropic).
+Requires `GENERATION_ENABLED=true` and the Premium Plan (admins, or users an admin set to Premium with `PATCH /users/{id}`). Study Notes are sent to the Provider set by `GENERATION_PROVIDER` (OpenAI or Anthropic).
 
 ```bash
 # New quiz
@@ -541,7 +545,7 @@ Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=
 | Code | Status | When |
 |------|--------|------|
 | `GENERATION_DISABLED` | 503 | Generation is turned off on the server |
-| `GENERATION_NOT_ALLOWED` | 403 | User has no generation access |
+| `PREMIUM_REQUIRED` | 403 | User is on the Free Plan |
 | `GENERATION_ALREADY_PENDING` | 409 | User already has a Generation running |
 | `STUDY_NOTES_REQUIRED` | 400 | Empty Study Notes |
 | `STUDY_NOTES_TOO_LARGE` | 400 | Study Notes over `GENERATION_MAX_NOTES_BYTES` (after removing images) |
@@ -566,7 +570,7 @@ curl http://localhost:8080/api/v1/generations/quota \
 
 - The quota is a rolling 24-hour window over counted Generations (completed ones, and failed ones the Provider replied to), saved or not, discarded ones included. `next_available_at` is when the oldest counted Generation leaves the window, freeing its questions; it is omitted when nothing is used.
 - Admins get `{"unlimited": true}` with no other fields.
-- Refused with `GENERATION_DISABLED` or `GENERATION_NOT_ALLOWED`, like `POST /generations`.
+- Refused with `GENERATION_DISABLED` or `PREMIUM_REQUIRED`, like `POST /generations`.
 
 ### Delete Quiz
 ```bash
@@ -943,6 +947,8 @@ The API returns structured error responses:
 | `RATE_LIMIT_EXCEEDED` | Too many requests, try again later |
 | `ADMIN_REQUIRED` | Endpoint is admin only (403) |
 | `USER_NOT_FOUND` | User with given ID doesn't exist |
+| `INVALID_PLAN` | `plan` is not `free` or `premium` |
+| `PREMIUM_REQUIRED` | The feature needs the Premium Plan |
 | `INVALID_RATING` | Rating is not `up` or `down` |
 | `GENERATION_NOT_FOUND` | Generation doesn't exist or isn't yours |
 | `TOO_MANY_ALTERNATIVE_QUESTIONS` / `TOO_MANY_EXTRA_WRONG_ANSWERS` / `TOO_MANY_QUESTIONS` | A limit from [quiz-schema.md](quiz-schema.md#limits) was exceeded |

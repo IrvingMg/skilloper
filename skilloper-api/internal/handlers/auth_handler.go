@@ -131,7 +131,7 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		h.errH.Handle(c, err, "get_current_user")
 		return
 	}
-	if user.CanGenerate {
+	if user.Plan == models.PlanPremium {
 		user.GenerationProvider = h.generationProvider
 	}
 

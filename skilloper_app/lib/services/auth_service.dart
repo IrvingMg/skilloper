@@ -6,13 +6,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_endpoints.dart';
+import '../models/plan.dart';
 import 'api_config.dart';
 
 class User {
   final int id;
   final String username;
   final bool isAdmin;
-  final bool canGenerate;
+  final Plan plan;
   final String? generationProvider;
   final DateTime createdAt;
 
@@ -21,7 +22,7 @@ class User {
     required this.username,
     required this.isAdmin,
     required this.createdAt,
-    this.canGenerate = false,
+    this.plan = Plan.free,
     this.generationProvider,
   });
 
@@ -30,11 +31,13 @@ class User {
       id: json['id'] as int,
       username: json['username'] as String,
       isAdmin: json['is_admin'] as bool? ?? false,
-      canGenerate: json['can_generate'] as bool? ?? false,
+      plan: Plan.fromJson(json['plan']),
       generationProvider: json['generation_provider'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }
+
+  bool get isPremium => plan == Plan.premium;
 }
 
 class AuthException implements Exception {

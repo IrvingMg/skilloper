@@ -10,6 +10,7 @@ import '../models/attempt.dart';
 import '../models/collection.dart';
 import '../models/generation.dart';
 import '../models/pagination.dart';
+import '../models/plan.dart';
 import '../models/quiz.dart';
 import 'api_config.dart';
 import 'auth_service.dart';
@@ -851,7 +852,7 @@ class ApiService {
     }
   }
 
-  /// Fetches the current user and refreshes the cached copy (e.g. generation access).
+  /// Fetches the current user and refreshes the cached copy (e.g. their Plan).
   Future<User> refreshCurrentUser() async {
     try {
       final response = await _authenticatedGet(
@@ -884,11 +885,11 @@ class ApiService {
     }
   }
 
-  Future<AdminUser> setCanGenerate(int userId, bool canGenerate) async {
+  Future<AdminUser> setPlan(int userId, Plan plan) async {
     try {
       final response = await _authenticatedPatch(
         Uri.parse('$baseUrl${ApiEndpoints.user(userId)}'),
-        body: json.encode({'can_generate': canGenerate}),
+        body: json.encode({'plan': plan.value}),
       );
       _handleHttpResponse(response, 'update user');
       return AdminUser.fromJson(

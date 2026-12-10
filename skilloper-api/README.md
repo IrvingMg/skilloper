@@ -67,7 +67,7 @@ The schema is auto-migrated with GORM on startup. There are no migration scripts
 
 ### Quiz Generation
 
-Off by default. When on, Study Notes are sent to the chosen provider. The server refuses to start when `GENERATION_ENABLED=true` and the API key is empty or the provider is unknown, and whenever the old `OPENAI_API_KEY` / `OPENAI_MODEL` variables are still set. Admins turn generation on per user (see [Users (Admin)](../docs/api-endpoints.md#users-admin)).
+Off by default. When on, Study Notes are sent to the chosen provider. The server refuses to start when `GENERATION_ENABLED=true` and the API key is empty or the provider is unknown, and whenever the old `OPENAI_API_KEY` / `OPENAI_MODEL` variables are still set. Generation is a Premium feature: admins set each user's Plan (see [Users (Admin)](../docs/api-endpoints.md#users-admin)) and are always Premium themselves.
 
 | Variable | Default | Description |
 |----------|---------|-------------|

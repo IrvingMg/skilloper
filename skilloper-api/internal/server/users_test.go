@@ -8,21 +8,21 @@ import (
 	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
 )
 
-func canGenerate(t *testing.T, c *client) any {
+func plan(t *testing.T, c *client) any {
 	t.Helper()
-	return c.do(http.MethodGet, "/api/v1/users/me", nil).expect(http.StatusOK).json()["can_generate"]
+	return c.do(http.MethodGet, "/api/v1/users/me", nil).expect(http.StatusOK).json()["plan"]
 }
 
-func TestCurrentUserReportsCanGenerate(t *testing.T) {
+func TestCurrentUserReportsEffectivePlan(t *testing.T) {
 	api := newTestAPI(t)
-	if got := canGenerate(t, api.admin()); got != true {
-		t.Errorf("admins can always generate, got %v", got)
+	if got := plan(t, api.admin()); got != "premium" {
+		t.Errorf("admins are always Premium, got %v", got)
 	}
-	if got := canGenerate(t, api.createUser("plain_user", false)); got != false {
-		t.Errorf("expected false, got %v", got)
+	if got := plan(t, api.createUser("plain_user", false)); got != "free" {
+		t.Errorf("expected free, got %v", got)
 	}
-	if got := canGenerate(t, api.createUser("granted_user", true)); got != true {
-		t.Errorf("expected true, got %v", got)
+	if got := plan(t, api.createUser("granted_user", true)); got != "premium" {
+		t.Errorf("expected premium, got %v", got)
 	}
 }
 
@@ -44,7 +44,7 @@ func TestCurrentUserNamesProviderWhenAllowedToGenerate(t *testing.T) {
 	}
 }
 
-func TestAdminManagesGenerationAccess(t *testing.T) {
+func TestAdminSetsPlan(t *testing.T) {
 	api := newTestAPI(t)
 	admin := api.admin()
 	alice := api.createUser("alice_user", false)
@@ -58,24 +58,33 @@ func TestAdminManagesGenerationAccess(t *testing.T) {
 		m := u.(map[string]any)
 		if m["username"] == "alice_user" {
 			aliceID = m["id"]
-			if m["is_admin"] != false || m["can_generate"] != false {
+			if m["is_admin"] != false || m["plan"] != "free" {
 				t.Errorf("unexpected alice entry: %v", m)
 			}
+		}
+		if m["username"] == testAdminUsername && m["plan"] != "premium" {
+			t.Errorf("the list reports the admin's effective Plan: %v", m)
 		}
 		if _, leaks := m["password_hash"]; leaks {
 			t.Errorf("user list leaks password hash")
 		}
 	}
 
-	res := admin.do(http.MethodPatch, fmt.Sprintf("/api/v1/users/%v", aliceID), map[string]any{"can_generate": true}).expect(http.StatusOK)
-	if res.json()["can_generate"] != true {
+	alicePath := fmt.Sprintf("/api/v1/users/%v", aliceID)
+	res := admin.do(http.MethodPatch, alicePath, map[string]any{"plan": "premium"}).expect(http.StatusOK)
+	if res.json()["plan"] != "premium" {
 		t.Errorf("expected updated user, got %s", res.Body)
 	}
-	if got := canGenerate(t, alice); got != true {
-		t.Errorf("alice should now be able to generate, got %v", got)
+	if got := plan(t, alice); got != "premium" {
+		t.Errorf("alice should now be Premium, got %v", got)
 	}
+	alice.do(http.MethodGet, "/api/v1/generations/quota", nil).expect(http.StatusOK)
 
-	admin.do(http.MethodPatch, "/api/v1/users/9999", map[string]any{"can_generate": true}).expectError(http.StatusNotFound, "USER_NOT_FOUND")
+	admin.do(http.MethodPatch, alicePath, map[string]any{"plan": "free"}).expect(http.StatusOK)
+	alice.do(http.MethodGet, "/api/v1/generations/quota", nil).expectError(http.StatusForbidden, "PREMIUM_REQUIRED")
+
+	admin.do(http.MethodPatch, alicePath, map[string]any{"plan": "gold"}).expectError(http.StatusBadRequest, "INVALID_PLAN")
+	admin.do(http.MethodPatch, "/api/v1/users/9999", map[string]any{"plan": "premium"}).expectError(http.StatusNotFound, "USER_NOT_FOUND")
 }
 
 func TestNonAdminCannotManageUsers(t *testing.T) {
@@ -83,5 +92,5 @@ func TestNonAdminCannotManageUsers(t *testing.T) {
 	alice := api.createUser("alice_user", true)
 
 	alice.do(http.MethodGet, "/api/v1/users", nil).expectError(http.StatusForbidden, "ADMIN_REQUIRED")
-	alice.do(http.MethodPatch, "/api/v1/users/1", map[string]any{"can_generate": false}).expectError(http.StatusForbidden, "ADMIN_REQUIRED")
+	alice.do(http.MethodPatch, "/api/v1/users/1", map[string]any{"plan": "premium"}).expectError(http.StatusForbidden, "ADMIN_REQUIRED")
 }

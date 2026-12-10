@@ -38,8 +38,11 @@ func (s *UserService) Update(id uint, req models.UpdateUserRequest) (*models.Use
 		}
 		return nil, apperrors.NewDatabaseError("USER_LOOKUP_FAILED", "failed to lookup user", err)
 	}
-	if req.CanGenerate != nil {
-		if err := s.db.Model(&user).Update("can_generate", *req.CanGenerate).Error; err != nil {
+	if req.Plan != nil {
+		if !models.ValidPlan(*req.Plan) {
+			return nil, apperrors.ErrInvalidPlan
+		}
+		if err := s.db.Model(&user).Update("plan", *req.Plan).Error; err != nil {
 			return nil, apperrors.NewDatabaseError("UPDATE_USER_FAILED", "failed to update user", err)
 		}
 	}

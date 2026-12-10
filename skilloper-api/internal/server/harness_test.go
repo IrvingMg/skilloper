@@ -124,11 +124,15 @@ func (a *testAPI) generator() *fakeGenerator {
 	return a.srv.quizGenerator.(*fakeGenerator)
 }
 
-// createUser inserts a user with a cheap hash and returns a logged-in client.
-func (a *testAPI) createUser(username string, canGenerate bool) *client {
+// createUser inserts a Free or Premium user with a cheap hash and returns a logged-in client.
+func (a *testAPI) createUser(username string, premium bool) *client {
 	a.t.Helper()
 	hash, _ := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
-	if err := a.db.Create(&models.User{Username: username, PasswordHash: string(hash), CanGenerate: canGenerate}).Error; err != nil {
+	plan := models.PlanFree
+	if premium {
+		plan = models.PlanPremium
+	}
+	if err := a.db.Create(&models.User{Username: username, PasswordHash: string(hash), Plan: plan}).Error; err != nil {
 		a.t.Fatal(err)
 	}
 	return a.login(username)
