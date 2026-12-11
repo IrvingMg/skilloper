@@ -17,6 +17,10 @@ A prompt with options, of which one or more are correct, plus an explanation of 
 Unsaved **Quiz** content the user is reviewing and editing, whether built by hand, imported or produced by a **Generation**; saving it is how the user accepts it.
 _Avoid_: Preview, pending quiz
 
+**Collection**:
+A user's named group of **Quizzes**, which can sit inside another **Collection**; a **Quiz** is in at most one.
+_Avoid_: Folder, category, tag
+
 **Rating**:
 A user's current thumbs up or thumbs down on a **Question**, given once its correct answer has been revealed. A thumbs down marks it as needing a fix and may carry a reason; a thumbs up marks it as an example of what good **Questions** look like.
 _Avoid_: Flag, feedback, vote, like

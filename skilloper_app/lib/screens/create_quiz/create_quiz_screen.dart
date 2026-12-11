@@ -10,6 +10,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
+import '../../widgets/collection_picker.dart';
 import '../../widgets/slider_number_field.dart';
 import 'generation_dialogs.dart';
 import 'question_editor_dialog.dart';
@@ -94,7 +95,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
       final collections = await _apiService.getCollectionsFlat();
       if (mounted) setState(() => _collections = collections);
     } on Exception {
-      // The picker is optional; without collections it stays hidden.
+      // The picker is optional; it still offers creating a collection.
     }
   }
 
@@ -538,28 +539,20 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     }
   }
 
-  Widget _buildCollectionPicker() {
-    final selected = _collections.any((c) => c.id == _draft.collectionId)
-        ? _draft.collectionId
-        : null;
-    return DropdownButtonFormField<int?>(
-      initialValue: selected,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Collection (optional)',
-        border: OutlineInputBorder(),
-      ),
-      items: [
-        const DropdownMenuItem<int?>(child: Text('No collection')),
-        ..._collections.map(
-          (c) => DropdownMenuItem<int?>(
-            value: c.id,
-            child: Text(c.fullPath, overflow: TextOverflow.ellipsis),
-          ),
-        ),
-      ],
-      onChanged: (v) => setState(() => _draft.collectionId = v),
-    );
+  Future<FlatCollectionItem?> _createCollection(String name) async {
+    try {
+      final created = await _apiService.createCollection({'name': name});
+      final item = FlatCollectionItem(
+        id: created.id,
+        name: created.name,
+        fullPath: created.name,
+      );
+      if (mounted) setState(() => _collections = [..._collections, item]);
+      return item;
+    } on Exception catch (e) {
+      if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
+      return null;
+    }
   }
 
   Widget _buildDetailsStep() {
@@ -596,8 +589,8 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
         TextField(
           controller: _descController,
           decoration: const InputDecoration(
-            labelText: 'Description',
-            hintText: 'Enter optional description',
+            labelText: 'Description (optional)',
+            hintText: 'What this quiz covers',
             border: OutlineInputBorder(),
           ),
           maxLines: 3,
@@ -605,6 +598,15 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
             _draft.description = v;
           },
         ),
+        if (!_isEditMode) ...[
+          const SizedBox(height: 16),
+          CollectionPicker(
+            collections: _collections,
+            selectedId: _draft.collectionId,
+            onChanged: (v) => setState(() => _draft.collectionId = v),
+            onCreate: _createCollection,
+          ),
+        ],
         const SizedBox(height: 24),
 
         // Type
@@ -652,10 +654,6 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
           max: 8,
           onChanged: (value) => setState(() => _draft.maxOptions = value),
         ),
-        if (!_isEditMode && _collections.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          _buildCollectionPicker(),
-        ],
       ],
     );
   }
