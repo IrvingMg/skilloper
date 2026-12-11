@@ -1,4 +1,5 @@
 import '../services/auth_service.dart';
+import 'password_rules.dart';
 
 /// Converts AuthException to user-friendly error messages.
 /// Maps known error codes to friendly messages and capitalizes unknown ones.
@@ -18,7 +19,7 @@ String friendlyAuthError(AuthException e) {
     case 'INVALID_USERNAME':
       return 'Username must be 6-30 characters using only letters, numbers, and underscores.';
     case 'INVALID_PASSWORD':
-      return 'Password must be 15-72 characters long.';
+      return 'Password must be $minPasswordBytes-$maxPasswordBytes characters long.';
     case 'COMMON_PASSWORD':
       return 'This password is too common. Please choose a less predictable one.';
     case 'INVALID_INVITE':

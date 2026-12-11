@@ -54,7 +54,7 @@ func TestCheckNewPassword(t *testing.T) {
 		{"common password", "manchesterunited", apperrors.ErrCommonPassword},
 		{"common password upper case", "MANCHESTERUNITED", apperrors.ErrCommonPassword},
 		{"common password mixed case", "ManchesterUnited", apperrors.ErrCommonPassword},
-		{"site word", "skilloper", apperrors.ErrInvalidPassword},
+		{"site word is refused by length first", "SKILLOPER", apperrors.ErrInvalidPassword},
 	}
 
 	for _, tt := range tests {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"go.uber.org/zap"
@@ -35,6 +36,11 @@ func ResetPassword(dbConfig config.DatabaseConfig, username string, in io.Reader
 		}
 	}
 
+	if dbConfig.DBDriver == config.DBDriverSQLite {
+		if _, err := os.Stat(dbConfig.DatabasePath); err != nil {
+			return fmt.Errorf("no database at DATABASE_PATH %s: %w", dbConfig.DatabasePath, err)
+		}
+	}
 	db, err := database.Open(&dbConfig, zap.NewNop())
 	if err != nil {
 		return err

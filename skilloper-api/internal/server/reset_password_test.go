@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -79,5 +81,16 @@ func TestResetPasswordFailuresKeepTheOldPassword(t *testing.T) {
 			}
 			loginWith(api, testAdminUsername, testPassword).expect(http.StatusCreated)
 		})
+	}
+}
+
+func TestResetPasswordRefusesAMissingDatabase(t *testing.T) {
+	dbConfig := testConfig(filepath.Join(t.TempDir(), "missing.db")).DatabaseConfig
+	err := cli.ResetPassword(dbConfig, testAdminUsername, strings.NewReader(resetPassword+"\n"), &bytes.Buffer{}, false)
+	if err == nil || !strings.Contains(err.Error(), "DATABASE_PATH") {
+		t.Fatalf("expected an error naming DATABASE_PATH, got %v", err)
+	}
+	if _, statErr := os.Stat(dbConfig.DatabasePath); statErr == nil {
+		t.Error("the command must not create a database file")
 	}
 }

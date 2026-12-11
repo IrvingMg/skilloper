@@ -48,7 +48,7 @@ func TestBootstrapRefusesMissingOrInvalidAdminVars(t *testing.T) {
 		mentions           string
 	}{
 		"username missing": {password: testPassword, want: apperrors.ErrAdminVarsMissing, mentions: "ADMIN_USERNAME"},
-		"password missing": {username: testAdminUsername, want: apperrors.ErrAdminVarsMissing, mentions: "ADMIN_PASSWORD"},
+		"password missing": {username: testAdminUsername, want: apperrors.ErrAdminVarsMissing, mentions: "ADMIN_PASSWORD_FILE"},
 		"invalid username": {username: "a-b", password: testPassword, want: apperrors.ErrInvalidAdminUsername},
 		"invalid password": {username: testAdminUsername, password: "short", want: apperrors.ErrInvalidAdminPassword, mentions: "INVALID_PASSWORD"},
 	}
@@ -100,6 +100,7 @@ func TestAdminVarsAreIgnoredOnceAdminExists(t *testing.T) {
 	if len(users) != 1 || users[0].(map[string]any)["username"] != testAdminUsername {
 		t.Errorf("expected only the original Admin, got %v", users)
 	}
+	loginWith(api, testAdminUsername, testPassword).expect(http.StatusCreated)
 	loginWith(api, "new_admin", changedPassword).expectError(http.StatusUnauthorized, "INVALID_CREDENTIALS")
 	loginWith(api, testAdminUsername, changedPassword).expectError(http.StatusUnauthorized, "INVALID_CREDENTIALS")
 

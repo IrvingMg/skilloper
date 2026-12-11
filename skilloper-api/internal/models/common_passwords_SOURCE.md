@@ -2,14 +2,17 @@
 
 `common_passwords.txt` holds the entries of 15 to 72 bytes from SecLists'
 [`Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt`](https://github.com/danielmiessler/SecLists/blob/master/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt),
-lowercased, deduplicated and sorted. Shorter ones are already refused by length.
+lowercased, deduplicated and sorted, without the dump debris in the source
+(hashcat `$hex[...]` entries, file names, IP addresses, email addresses and
+mis-encoded text). Shorter ones are already refused by length.
 The top 10,000 list has only one entry that long, so the 100,000 list is used.
 
 To rebuild it:
 
 ```bash
 curl -sL https://raw.githubusercontent.com/danielmiessler/SecLists/master/Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt \
-  | tr -d '\r' | awk 'length($0)>=15 && length($0)<=72' | tr 'A-Z' 'a-z' | LC_ALL=C sort -u > common_passwords.txt
+  | tr -d '\r' | awk 'length($0)>=15 && length($0)<=72' | tr 'A-Z' 'a-z' \
+  | grep -vE '\$hex\[|@|:|\.txt|[РС]' | LC_ALL=C sort -u > common_passwords.txt
 ```
 
 ## Licence

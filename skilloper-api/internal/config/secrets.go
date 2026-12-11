@@ -19,7 +19,7 @@ func readSecret(name string) (string, error) {
 	case path == "":
 		return value, nil
 	}
-	content, err := os.ReadFile(path)
+	content, err := os.ReadFile(path) //nolint:gosec // the Operator chooses the path
 	if err != nil {
 		var pathErr *fs.PathError
 		if errors.As(err, &pathErr) {

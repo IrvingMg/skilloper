@@ -53,19 +53,17 @@ type Config struct {
 	JWTSecret          string
 	JWTExpiry          time.Duration
 	RefreshTokenExpiry time.Duration
-	// AdminUsername and AdminPassword create the first Admin; they're ignored once an Admin exists.
-	AdminUsername string
-	AdminPassword string
-	// AdminVarsSet names the Admin vars found in the environment, for the warning to remove them.
-	AdminVarsSet     []string
-	RateLimit        RateLimitConfig
-	Redis            RedisConfig
-	TLS              TLSConfig
-	StaticMode       string
-	StaticDir        string
-	Generation       GenerationConfig
-	RegistrationMode string
-	InviteExpiry     time.Duration
+	AdminUsername      string
+	AdminPassword      string
+	AdminVarsSet       []string
+	RateLimit          RateLimitConfig
+	Redis              RedisConfig
+	TLS                TLSConfig
+	StaticMode         string
+	StaticDir          string
+	Generation         GenerationConfig
+	RegistrationMode   string
+	InviteExpiry       time.Duration
 	// TrustedProxies are the proxies whose client-IP headers are believed; none by default.
 	TrustedProxies []string
 	// ClientIPHeader replaces X-Forwarded-For / X-Real-IP as the header read from trusted proxies.
@@ -246,7 +244,6 @@ func LoadDatabase() (*DatabaseConfig, error) {
 	return cfg, nil
 }
 
-// mustSecret is readSecret for config loading, where a bad secret stops the start.
 func mustSecret(name string) string {
 	value, err := readSecret(name)
 	if err != nil {

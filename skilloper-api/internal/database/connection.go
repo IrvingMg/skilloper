@@ -114,7 +114,7 @@ func bootstrapAdmin(db *gorm.DB, cfg *config.Config, log *zap.Logger) error {
 		missing = append(missing, "ADMIN_USERNAME")
 	}
 	if cfg.AdminPassword == "" {
-		missing = append(missing, "ADMIN_PASSWORD")
+		missing = append(missing, "ADMIN_PASSWORD or ADMIN_PASSWORD_FILE")
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("%w (missing %s)", apperrors.ErrAdminVarsMissing, strings.Join(missing, ", "))
