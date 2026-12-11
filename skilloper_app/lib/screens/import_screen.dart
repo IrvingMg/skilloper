@@ -509,7 +509,7 @@ class _ImportScreenState extends State<ImportScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Paste JSON or upload a quiz file from your study notes',
+              "Paste or upload a quiz in Skilloper's JSON format",
               style: TextStyle(
                 fontSize: 16,
                 color: AppColors.textTertiary,
@@ -558,7 +558,7 @@ class _ImportScreenState extends State<ImportScreen> {
                           ),
                           const SizedBox(height: 12),
                           const Text(
-                            'Convert your notes with AI:',
+                            'Have ChatGPT or Claude make one:',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
@@ -568,15 +568,17 @@ class _ImportScreenState extends State<ImportScreen> {
                           const SizedBox(height: 8),
                           const NumberedStep.compact(
                             number: '1',
-                            text: 'Copy your study notes',
+                            text: 'Copy our prompt with Get AI Prompt',
                           ),
                           const NumberedStep.compact(
                             number: '2',
-                            text: 'Paste into ChatGPT with our prompt',
+                            text:
+                                'Paste it into ChatGPT or Claude, with your notes at the end',
                           ),
                           const NumberedStep.compact(
                             number: '3',
-                            text: 'Paste JSON or import file',
+                            text:
+                                'Paste the JSON it returns here, or upload it as a file',
                           ),
                           const SizedBox(height: 12),
                           SizedBox(
@@ -702,7 +704,7 @@ class _ImportScreenState extends State<ImportScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   const Text(
-                                    'Supports JSON format',
+                                    'A .json file, up to 10 MB',
                                     style: TextStyle(
                                       color: AppColors.textTertiary,
                                       fontSize: 14,

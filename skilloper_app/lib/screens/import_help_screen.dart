@@ -164,15 +164,15 @@ NEVER use a rewording of any option, especially a right one, as an extra wrong a
             const SizedBox(height: 24),
             const NumberedStep(
               number: '2',
-              text: 'Generate with AI',
+              text: 'Make the quiz with ChatGPT or Claude',
               description:
                   'Copy the prompt below into ChatGPT or Claude. '
                   'Adjust the settings if needed, then paste your notes at the end.',
             ),
             const SizedBox(height: 12),
             const PromptCard(
-              title: 'Quiz Generator Prompt',
-              description: 'Generates JSON format (recommended)',
+              title: 'Prompt for ChatGPT or Claude',
+              description: "Returns a quiz in Skilloper's JSON format",
               prompt: _universalPrompt,
             ),
             const SizedBox(height: 24),
@@ -180,7 +180,7 @@ NEVER use a rewording of any option, especially a right one, as an extra wrong a
               number: '3',
               text: 'Import the quiz',
               description:
-                  'Copy the JSON and paste it directly, or save as a file and upload.',
+                  'Copy the JSON it returns and paste it on the Import screen, or save it as a .json file and upload it.',
             ),
             const SizedBox(height: 12),
             SizedBox(

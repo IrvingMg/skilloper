@@ -45,14 +45,15 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
       _OptionCard(
         icon: Icons.edit_note,
         title: 'Build',
-        description: 'Build questions one at a time with the wizard',
+        description: 'Write each question yourself, step by step',
         color: AppColors.primary,
         onTap: () => _open(const CreateQuizScreen()),
       ),
       _OptionCard(
         icon: Icons.upload_file,
         title: 'Import',
-        description: 'Paste JSON or upload a file, then review it',
+        description:
+            'Already have questions? Bring them in as a JSON quiz file, written by hand or made with ChatGPT or Claude using our prompt',
         color: AppColors.info,
         onTap: () => _open(const ImportScreen()),
       ),
@@ -61,7 +62,8 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
         _OptionCard(
           icon: Icons.auto_awesome,
           title: 'Generate',
-          description: 'Write questions from your study notes with AI',
+          description:
+              'Paste your study notes and AI writes the questions for you',
           color: AppColors.success,
           onTap: (_user?.generationAvailable ?? false) ? _startGenerate : null,
           disabledNote: 'Premium feature',
@@ -80,7 +82,7 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
               floating: true,
               delegate: FloatingPageHeaderDelegate(
                 title: 'New Quiz',
-                subtitle: 'Build, import or generate from your study notes',
+                subtitle: 'Write, import or generate questions',
                 icon: Icons.add_circle_outline,
               ),
             ),
@@ -112,8 +114,6 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.lg),
-                          const _TipBanner(),
-                          const SizedBox(height: AppSpacing.lg),
                         ],
                       ),
                     );
@@ -127,8 +127,6 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
                           ),
                           const SizedBox(height: AppSpacing.lg),
                         ],
-                        const _TipBanner(),
-                        const SizedBox(height: AppSpacing.lg),
                       ]),
                     );
                   }
@@ -302,54 +300,6 @@ class _OptionCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _TipBanner extends StatelessWidget {
-  const _TipBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.primaryContainer.withValues(alpha: 0.5),
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-      ),
-      child: const Row(
-        children: [
-          Icon(
-            Icons.lightbulb_outline,
-            color: AppColors.primary,
-            size: AppIconSizes.lg,
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Tip: ',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  TextSpan(
-                    text:
-                        'Convert your study notes into quizzes using ChatGPT or Claude. Tap Import for instructions.',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
-                ],
-              ),
-              style: TextStyle(fontSize: 14),
-            ),
-          ),
-        ],
       ),
     );
   }
