@@ -21,29 +21,59 @@ class GenerationQuotaText extends StatelessWidget {
     if (quota == null || quota.unlimited) return const SizedBox.shrink();
 
     final next = quota.nextAvailableAt;
-    final String text;
+    final Color background;
+    final Color foreground;
+    final String? note;
     if (quota.remaining == 0) {
-      text =
-          'You have used all ${quota.limit} questions of your daily limit.'
-          '${next != null ? ' More become available ${formatUpcomingTime(next)}.' : ''}';
+      // errorContainer is nearly white, too faint next to the amber badge.
+      background = AppColors.error.withValues(alpha: 0.15);
+      foreground = AppColors.onErrorContainer;
+      note = next != null
+          ? 'More become available ${formatUpcomingTime(next)}.'
+          : 'Your daily limit is used up.';
     } else if (!quota.allows(requested)) {
-      text =
-          'Only ${quota.remaining} of your ${quota.limit} daily questions are left. Lower the number to generate.';
+      background = AppColors.warningContainer;
+      foreground = AppColors.onWarningContainer;
+      note = 'Lower the number to generate.';
     } else {
-      text =
-          'You can generate ${quota.remaining} more questions today (limit ${quota.limit} per 24 hours).';
+      background = AppColors.primaryContainer;
+      foreground = AppColors.onPrimaryContainer;
+      note = null;
     }
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          color: quota.allows(requested)
-              ? AppColors.textSecondary
-              : AppColors.error,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            key: const ValueKey('quota-badge'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.auto_awesome, size: 14, color: foreground),
+                const SizedBox(width: 6),
+                Text(
+                  '${quota.remaining} of ${quota.limit} left today',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: foreground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 4),
+            Text(note, style: TextStyle(fontSize: 12, color: foreground)),
+          ],
+        ],
       ),
     );
   }
