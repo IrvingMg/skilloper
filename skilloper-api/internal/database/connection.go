@@ -122,8 +122,8 @@ func bootstrapAdmin(db *gorm.DB, cfg *config.Config, log *zap.Logger) error {
 	if !models.ValidateUsername(cfg.AdminUsername) {
 		return apperrors.ErrInvalidAdminUsername
 	}
-	if !models.ValidatePassword(cfg.AdminPassword) {
-		return apperrors.ErrInvalidAdminPassword
+	if err := models.CheckNewPassword(cfg.AdminPassword, cfg.AdminUsername); err != nil {
+		return fmt.Errorf("%w: %w", apperrors.ErrInvalidAdminPassword, err)
 	}
 
 	username := models.NormalizeUsername(cfg.AdminUsername)

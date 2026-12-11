@@ -282,33 +282,6 @@ func TestAuthService_ValidateUsername(t *testing.T) {
 	}
 }
 
-func TestAuthService_ValidatePassword(t *testing.T) {
-	s := createTestAuthService()
-
-	tests := []struct {
-		name     string
-		password string
-		wantErr  bool
-	}{
-		{"valid password", "Password1", false},
-		{"valid complex", "MyP@ssw0rd!", false},
-		{"too short", "Pass1", true},
-		{"no uppercase", "password1", true},
-		{"no lowercase", "PASSWORD1", true},
-		{"no digit", "Password", true},
-		{"empty", "", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := s.validatePassword(tt.password)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("validatePassword() error = %v, wantErr %v", err, tt.wantErr)
-			}
-		})
-	}
-}
-
 func TestAuthService_TokenClaims(t *testing.T) {
 	s := createTestAuthService()
 

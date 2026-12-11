@@ -24,7 +24,7 @@ import (
 
 const (
 	testAdminUsername = "admin_user"
-	testPassword      = "Password123"
+	testPassword      = "plum orchard lantern quietly"
 )
 
 type testAPI struct {

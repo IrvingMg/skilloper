@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/error_messages.dart';
+import '../utils/password_rules.dart';
 import '../utils/snackbar_helper.dart';
 import 'admin_users_screen.dart';
 
@@ -16,10 +18,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static final _upperCaseRegex = RegExp('[A-Z]');
-  static final _lowerCaseRegex = RegExp('[a-z]');
-  static final _digitRegex = RegExp('[0-9]');
-
   final _authService = AuthService();
   bool _isLoading = false;
 
@@ -246,28 +244,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       decoration: const InputDecoration(
                         labelText: 'New Password',
                         border: OutlineInputBorder(),
-                        helperText:
-                            'Min 8 chars with uppercase, lowercase, and digit',
+                        helperText: passwordHint,
                         helperMaxLines: 2,
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please enter a new password';
-                        }
-                        if (value.length < 8) {
-                          return 'Password must be at least 8 characters';
-                        }
-                        if (!value.contains(_upperCaseRegex)) {
-                          return 'Password must contain an uppercase letter';
-                        }
-                        if (!value.contains(_lowerCaseRegex)) {
-                          return 'Password must contain a lowercase letter';
-                        }
-                        if (!value.contains(_digitRegex)) {
-                          return 'Password must contain a digit';
-                        }
-                        return null;
-                      },
+                      validator: validateNewPassword,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -324,7 +304,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         } on AuthException catch (e) {
           if (mounted) {
             scaffoldMessenger.showSnackBar(
-              buildStyledSnackBar(message: e.message, type: SnackBarType.error),
+              buildStyledSnackBar(
+                message: friendlyAuthError(e),
+                type: SnackBarType.error,
+              ),
             );
           }
         } finally {

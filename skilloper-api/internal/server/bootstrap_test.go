@@ -50,7 +50,7 @@ func TestBootstrapRefusesMissingOrInvalidAdminVars(t *testing.T) {
 		"username missing": {password: testPassword, want: apperrors.ErrAdminVarsMissing, mentions: "ADMIN_USERNAME"},
 		"password missing": {username: testAdminUsername, want: apperrors.ErrAdminVarsMissing, mentions: "ADMIN_PASSWORD"},
 		"invalid username": {username: "a-b", password: testPassword, want: apperrors.ErrInvalidAdminUsername},
-		"invalid password": {username: testAdminUsername, password: "short", want: apperrors.ErrInvalidAdminPassword},
+		"invalid password": {username: testAdminUsername, password: "short", want: apperrors.ErrInvalidAdminPassword, mentions: "INVALID_PASSWORD"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -92,7 +92,7 @@ func TestAdminVarsAreIgnoredOnceAdminExists(t *testing.T) {
 
 	core, logs := observer.New(zapcore.WarnLevel)
 	api.log = zap.New(core)
-	const changedPassword = "Changed1234567"
+	const changedPassword = "changed admin passphrase"
 	withAdminVars("new_admin", changedPassword)(api.cfg)
 	api.restart(newFakeGenerator())
 

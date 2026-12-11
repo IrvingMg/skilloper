@@ -188,7 +188,7 @@ run: build
 		DATABASE_URL="$${DATABASE_URL}" \
 		JWT_SECRET="$${JWT_SECRET:-your-secret-key-min-32-characters!}" \
 		ADMIN_USERNAME="$${ADMIN_USERNAME:-admin_user}" \
-		ADMIN_PASSWORD="$${ADMIN_PASSWORD:-Admin123!}" \
+		ADMIN_PASSWORD="$${ADMIN_PASSWORD:-change this admin passphrase}" \
 		LOG_LEVEL=$(LOG_LEVEL) \
 		PORT=$(PORT) \
 		./skilloper
@@ -213,7 +213,7 @@ run-docker: build-docker
 		-e LOG_LEVEL="$${LOG_LEVEL:-$(LOG_LEVEL)}" \
 		-e JWT_SECRET="$${JWT_SECRET:-your-secret-key-min-32-characters!}" \
 		-e ADMIN_USERNAME="$${ADMIN_USERNAME:-admin_user}" \
-		-e ADMIN_PASSWORD="$${ADMIN_PASSWORD:-Admin123!}" \
+		-e ADMIN_PASSWORD="$${ADMIN_PASSWORD:-change this admin passphrase}" \
 		$(DOCKER_IMAGE):$(DOCKER_TAG)
 	@echo "Container started. Use 'docker logs -f skilloper' to view logs."
 

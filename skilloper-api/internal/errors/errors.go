@@ -316,13 +316,13 @@ var (
 	ErrInvalidPassword = &AppError{
 		Type:    ErrTypeValidation,
 		Code:    "INVALID_PASSWORD",
-		Message: "password must be 8-72 characters",
+		Message: "password must be 15-72 characters",
 	}
 
-	ErrWeakPassword = &AppError{
+	ErrCommonPassword = &AppError{
 		Type:    ErrTypeValidation,
-		Code:    "WEAK_PASSWORD",
-		Message: "password must contain at least one uppercase letter, one lowercase letter, and one digit",
+		Code:    "COMMON_PASSWORD",
+		Message: "password is too common; choose a less predictable one",
 	}
 
 	ErrTooManyFailedLogins = &AppError{
@@ -346,7 +346,7 @@ var (
 	ErrInvalidAdminPassword = &AppError{
 		Type:    ErrTypeValidation,
 		Code:    "INVALID_ADMIN_PASSWORD",
-		Message: "ADMIN_PASSWORD must be 8-72 chars with uppercase, lowercase, and digit",
+		Message: "ADMIN_PASSWORD breaks the password rules",
 	}
 
 	ErrAdminVarsMissing = &AppError{

@@ -40,27 +40,27 @@ func ResetPassword(dbConfig config.DatabaseConfig, username string, in io.Reader
 		return err
 	}
 	if sqlDB, err := db.DB(); err == nil {
-		defer sqlDB.Close()
+		defer func() { _ = sqlDB.Close() }()
 	}
 
 	stored, err := services.ResetPassword(db, username, password)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Password reset for %s; their sessions have ended.\n", stored)
+	_, _ = fmt.Fprintf(out, "Password reset for %s; their sessions have ended.\n", stored)
 	return nil
 }
 
 func readPassword(reader *bufio.Reader, out io.Writer, terminal bool, prompt string) (string, error) {
 	if terminal {
-		fmt.Fprint(out, prompt)
+		_, _ = fmt.Fprint(out, prompt)
 	}
 	line, err := reader.ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", fmt.Errorf("reading the password: %w", err)
 	}
 	if terminal {
-		fmt.Fprintln(out)
+		_, _ = fmt.Fprintln(out)
 	}
 	line = strings.TrimSuffix(line, "\n")
 	return strings.TrimSuffix(line, "\r"), nil

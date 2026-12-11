@@ -12,7 +12,7 @@ import (
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
-const newPassword = "Signup12345"
+const newPassword = "signup passphrase for testing"
 
 func signup(c *client, username, inviteCode string) *response {
 	body := map[string]any{"username": username, "password": newPassword}

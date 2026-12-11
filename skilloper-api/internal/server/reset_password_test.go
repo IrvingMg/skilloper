@@ -11,7 +11,7 @@ import (
 	apperrors "github.com/irvingmg/skilloper/skilloper-api/internal/errors"
 )
 
-const resetPassword = "Reset123456789"
+const resetPassword = "a freshly reset passphrase"
 
 func (a *testAPI) resetPassword(username, input string, terminal bool) (string, error) {
 	a.t.Helper()
@@ -68,7 +68,7 @@ func TestResetPasswordFailuresKeepTheOldPassword(t *testing.T) {
 	}{
 		"unknown user":       {username: "nobody_here", input: resetPassword + "\n", want: apperrors.ErrUserNotFound},
 		"breaks the rules":   {username: testAdminUsername, input: "short\n", want: apperrors.ErrInvalidPassword},
-		"passwords differ":   {username: testAdminUsername, input: resetPassword + "\nOther123456789\n", terminal: true, want: cli.ErrPasswordsDiffer},
+		"passwords differ":   {username: testAdminUsername, input: resetPassword + "\nanother different passphrase\n", terminal: true, want: cli.ErrPasswordsDiffer},
 		"no password at all": {username: testAdminUsername, input: "", want: apperrors.ErrInvalidPassword},
 	}
 	for name, tc := range cases {

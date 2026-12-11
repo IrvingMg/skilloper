@@ -28,6 +28,7 @@ linters:
       excludes:
         - G104
         - G304
+        - G703
         - G404
         - G115
 

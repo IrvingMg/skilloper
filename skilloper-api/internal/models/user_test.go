@@ -1,8 +1,11 @@
 package models
 
 import (
+	"errors"
 	"strings"
 	"testing"
+
+	apperrors "github.com/irvingmg/skilloper/skilloper-api/internal/errors"
 )
 
 func TestValidateUsername(t *testing.T) {
@@ -33,56 +36,40 @@ func TestValidateUsername(t *testing.T) {
 	}
 }
 
-func TestValidatePassword(t *testing.T) {
+func TestCheckNewPassword(t *testing.T) {
+	const username = "alice_user"
 	tests := []struct {
 		name     string
 		password string
-		want     bool
+		want     error
 	}{
-		{"valid password", "Password1", true},
-		{"valid min length with strength", "Abcdefg1", true},
-		{"valid max length", strings.Repeat("A", 35) + strings.Repeat("a", 35) + "12", true},
-		{"too short", "Pass1", false},
-		{"empty", "", false},
-		{"too long", strings.Repeat("A", 40) + strings.Repeat("a", 30) + "123", false},
-		{"no uppercase", "password1", false},
-		{"no lowercase", "PASSWORD1", false},
-		{"no digit", "Password", false},
-		{"only digits", "12345678", false},
-		{"only lowercase", "abcdefgh", false},
-		{"only uppercase", "ABCDEFGH", false},
+		{"14 bytes", strings.Repeat("a", 14), apperrors.ErrInvalidPassword},
+		{"15 bytes", "plum orchard la", nil},
+		{"72 bytes", strings.Repeat("plum orchard ", 5) + "lantern", nil},
+		{"73 bytes", strings.Repeat("plum orchard ", 5) + "lanterns", apperrors.ErrInvalidPassword},
+		{"multi-byte over 72 bytes under 72 characters", strings.Repeat("ñ", 37), apperrors.ErrInvalidPassword},
+		{"empty", "", apperrors.ErrInvalidPassword},
+		{"lowercase passphrase", "plum orchard lantern quietly", nil},
+		{"spaces accents and symbols", "café au lait, s'il vous plaît!", nil},
+		{"common password", "manchesterunited", apperrors.ErrCommonPassword},
+		{"common password upper case", "MANCHESTERUNITED", apperrors.ErrCommonPassword},
+		{"common password mixed case", "ManchesterUnited", apperrors.ErrCommonPassword},
+		{"site word", "skilloper", apperrors.ErrInvalidPassword},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ValidatePassword(tt.password); got != tt.want {
-				t.Errorf("ValidatePassword(%q) = %v, want %v", tt.password, got, tt.want)
+			if got := CheckNewPassword(tt.password, username); !errors.Is(got, tt.want) && got != tt.want {
+				t.Errorf("CheckNewPassword(%q) = %v, want %v", tt.password, got, tt.want)
 			}
 		})
 	}
 }
 
-func TestValidatePasswordStrength(t *testing.T) {
-	tests := []struct {
-		name     string
-		password string
-		want     bool
-	}{
-		{"has all requirements", "Password1", true},
-		{"uppercase lowercase digit", "ABCabc123", true},
-		{"single of each", "Aa1", true},
-		{"missing uppercase", "password1", false},
-		{"missing lowercase", "PASSWORD1", false},
-		{"missing digit", "Password", false},
-		{"empty", "", false},
-		{"only special chars", "!@#$%^&*", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := ValidatePasswordStrength(tt.password); got != tt.want {
-				t.Errorf("ValidatePasswordStrength(%q) = %v, want %v", tt.password, got, tt.want)
-			}
-		})
+func TestCheckNewPasswordRefusesTheUsername(t *testing.T) {
+	for _, password := range []string{"quiz_master_of_2026", "QUIZ_Master_of_2026"} {
+		if got := CheckNewPassword(password, "Quiz_Master_Of_2026"); !errors.Is(got, apperrors.ErrCommonPassword) {
+			t.Errorf("CheckNewPassword(%q) = %v, want %v", password, got, apperrors.ErrCommonPassword)
+		}
 	}
 }

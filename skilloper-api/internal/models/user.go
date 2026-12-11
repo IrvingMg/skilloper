@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
 )
 
 type User struct {
@@ -96,7 +95,8 @@ type LoginResponse struct {
 const (
 	MinUsernameLength = 6
 	MaxUsernameLength = 30
-	MinPasswordLength = 8
+	// Password lengths are in bytes: bcrypt ignores anything after 72 bytes.
+	MinPasswordLength = 15
 	MaxPasswordLength = 72
 
 	// Password hashing - OWASP recommends cost 13+ for new systems
@@ -117,30 +117,6 @@ func ValidateUsername(username string) bool {
 		return false
 	}
 	return UsernameRegex.MatchString(username)
-}
-
-// ValidatePassword checks if password meets length and strength requirements
-func ValidatePassword(password string) bool {
-	if len(password) < MinPasswordLength || len(password) > MaxPasswordLength {
-		return false
-	}
-	return ValidatePasswordStrength(password)
-}
-
-// ValidatePasswordStrength checks if password has uppercase, lowercase, and digit
-func ValidatePasswordStrength(password string) bool {
-	var hasUpper, hasLower, hasDigit bool
-	for _, char := range password {
-		switch {
-		case unicode.IsUpper(char):
-			hasUpper = true
-		case unicode.IsLower(char):
-			hasLower = true
-		case unicode.IsDigit(char):
-			hasDigit = true
-		}
-	}
-	return hasUpper && hasLower && hasDigit
 }
 
 type UpdatePasswordRequest struct {

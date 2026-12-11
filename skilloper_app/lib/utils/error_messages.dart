@@ -18,9 +18,9 @@ String friendlyAuthError(AuthException e) {
     case 'INVALID_USERNAME':
       return 'Username must be 6-30 characters using only letters, numbers, and underscores.';
     case 'INVALID_PASSWORD':
-      return 'Password must be 8-72 characters long.';
-    case 'WEAK_PASSWORD':
-      return 'Password must include uppercase, lowercase, and a number.';
+      return 'Password must be 15-72 characters long.';
+    case 'COMMON_PASSWORD':
+      return 'This password is too common. Please choose a less predictable one.';
     case 'INVALID_INVITE':
       return 'This invite code is not valid. It may have expired or been used already.';
     case 'REGISTRATION_CLOSED':

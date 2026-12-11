@@ -210,13 +210,13 @@ Public. `REGISTRATION_MODE` decides it: `invite` (the default) needs an Invite c
 
 **Validation Requirements:**
 - Username: 6-30 characters, alphanumeric and underscore only (stored lowercase)
-- Password: 8-72 characters, must contain at least one uppercase letter, one lowercase letter, and one digit
+- Password: 15-72 bytes (72 ASCII characters, fewer for accented or non-Latin ones), any characters. No mix of character types is required. A common password, or one equal to the username or to "skilloper" ignoring case, is refused with `COMMON_PASSWORD`. Too short or too long gets `INVALID_PASSWORD`. The same rules apply to Update Password; login never checks them, so passwords set under older rules keep working
 - `invite_code`: required in `invite` mode. Matched ignoring case, dashes and spaces
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/users \
   -H "Content-Type: application/json" \
-  -d '{"username": "john_doe", "password": "MyPassword123", "invite_code": "K7MQ-4XRT-9WHN"}'
+  -d '{"username": "john_doe", "password": "plum orchard lantern quietly", "invite_code": "K7MQ-4XRT-9WHN"}'
 ```
 
 - In `invite` mode a missing, wrong, used, expired or revoked code gets `INVALID_INVITE` (400), checked before anything else. The account gets the Invite's Plan, and the Invite is used only if the account is created, so a failed signup (for example `USERNAME_TAKEN`) leaves the code valid.
@@ -352,7 +352,7 @@ curl -X DELETE http://localhost:8080/api/v1/sessions \
 curl -X PUT http://localhost:8080/api/v1/users/me/password \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"current_password": "OldPassword123", "new_password": "NewPassword456"}'
+  -d '{"current_password": "plum orchard lantern quietly", "new_password": "copper kettle on the windowsill"}'
 ```
 
 Response (includes new token since password change invalidates old tokens):
@@ -368,7 +368,7 @@ Response (includes new token since password change invalidates old tokens):
 curl -X POST http://localhost:8080/api/v1/users/me/history-clearance \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"password": "MyPassword123"}'
+  -d '{"password": "plum orchard lantern quietly"}'
 ```
 
 Response:
@@ -384,7 +384,7 @@ Response:
 curl -X POST http://localhost:8080/api/v1/users/me/deletion \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"password": "MyPassword123"}'
+  -d '{"password": "plum orchard lantern quietly"}'
 ```
 
 Response:
@@ -986,7 +986,8 @@ The API returns structured error responses:
 | `CIRCULAR_COLLECTION_REFERENCE` | Operation would create a circular parent chain |
 | `UNAUTHORIZED` | Missing or invalid authentication token |
 | `INVALID_TOKEN` | Token is invalid, expired, or has been revoked |
-| `WEAK_PASSWORD` | Password doesn't meet complexity requirements |
+| `INVALID_PASSWORD` | Password is not 15-72 bytes long |
+| `COMMON_PASSWORD` | Password is too common, or equal to the username or "skilloper" |
 | `TOO_MANY_FAILED_LOGINS` | Too many failed password checks from this IP for this username; try again after 15 minutes (`LOGIN_MAX_FAILURES`) |
 | `RATE_LIMIT_EXCEEDED` | Too many requests, try again later |
 | `ADMIN_REQUIRED` | Endpoint is admin only (403) |

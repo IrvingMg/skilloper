@@ -100,7 +100,7 @@ func (s *AuthService) Register(req models.RegisterRequest) (*models.LoginRespons
 			zap.String("reason", "validation_failed"))
 		return nil, err
 	}
-	if err := s.validatePassword(req.Password); err != nil {
+	if err := models.CheckNewPassword(req.Password, req.Username); err != nil {
 		s.log.Debug("Registration failed: invalid password",
 			zap.String("reason", "password_validation_failed"))
 		return nil, err
@@ -401,20 +401,6 @@ func (s *AuthService) validateUsername(username string) error {
 	return nil
 }
 
-func (s *AuthService) validatePassword(password string) error {
-	return validatePassword(password)
-}
-
-func validatePassword(password string) error {
-	if len(password) < models.MinPasswordLength || len(password) > models.MaxPasswordLength {
-		return apperrors.ErrInvalidPassword
-	}
-	if !models.ValidatePasswordStrength(password) {
-		return apperrors.ErrWeakPassword
-	}
-	return nil
-}
-
 // getUserAndVerifyPassword re-checks the password for sensitive actions, sharing the failed-login count with Login.
 func (s *AuthService) getUserAndVerifyPassword(userID uint, password, clientIP, operation string) (*models.User, error) {
 	var user models.User
@@ -439,16 +425,15 @@ func (s *AuthService) getUserAndVerifyPassword(userID uint, password, clientIP, 
 }
 
 func (s *AuthService) UpdatePassword(userID uint, req models.UpdatePasswordRequest, clientIP string) (string, error) {
-	if err := s.validatePassword(req.NewPassword); err != nil {
-		return "", err
-	}
-
 	if req.CurrentPassword == req.NewPassword {
 		return "", apperrors.ErrSamePassword
 	}
 
 	user, err := s.getUserAndVerifyPassword(userID, req.CurrentPassword, clientIP, "Password update failed")
 	if err != nil {
+		return "", err
+	}
+	if err := models.CheckNewPassword(req.NewPassword, user.Username); err != nil {
 		return "", err
 	}
 
@@ -492,7 +477,7 @@ func ResetPassword(db *gorm.DB, username, password string) (string, error) {
 		}
 		return "", apperrors.NewDatabaseError("USER_LOOKUP_FAILED", "Failed to lookup user", err)
 	}
-	if err := validatePassword(password); err != nil {
+	if err := models.CheckNewPassword(password, user.Username); err != nil {
 		return "", err
 	}
 	if err := storePassword(db, &user, password); err != nil {

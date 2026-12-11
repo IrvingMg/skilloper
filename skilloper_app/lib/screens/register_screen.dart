@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/error_messages.dart';
+import '../utils/password_rules.dart';
 
 class RegisterScreen extends StatefulWidget {
   final VoidCallback onRegisterSuccess;
@@ -204,8 +205,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       decoration: InputDecoration(
                         labelText: 'Password',
                         prefixIcon: const Icon(Icons.lock_outline),
-                        helperText:
-                            '8+ characters with uppercase, lowercase, and number',
+                        helperText: passwordHint,
                         suffixIcon: ExcludeFocus(
                           child: IconButton(
                             icon: Icon(
@@ -223,24 +223,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.next,
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please enter a password';
-                        }
-                        if (value.length < 8) {
-                          return 'Password must be at least 8 characters long';
-                        }
-                        if (!RegExp('[A-Z]').hasMatch(value)) {
-                          return 'Password must contain at least one uppercase letter';
-                        }
-                        if (!RegExp('[a-z]').hasMatch(value)) {
-                          return 'Password must contain at least one lowercase letter';
-                        }
-                        if (!RegExp('[0-9]').hasMatch(value)) {
-                          return 'Password must contain at least one number';
-                        }
-                        return null;
-                      },
+                      validator: validateNewPassword,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(

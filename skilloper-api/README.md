@@ -59,7 +59,7 @@ The schema is auto-migrated with GORM on startup. There are no migration scripts
 | `JWT_EXPIRY` | `1` | Access token lifetime: `1` or `1h` (hours), `30m` (minutes), `60s` (seconds) |
 | `REFRESH_TOKEN_EXPIRY` | `168` | Refresh token lifetime: `168` or `168h` (hours), `30m` (minutes) |
 | `ADMIN_USERNAME` | **First start only** | The first Admin: 6-30 characters, letters, digits and underscore. Must not belong to an existing user |
-| `ADMIN_PASSWORD` | **First start only** | 8-72 characters, with an uppercase letter, a lowercase letter and a digit. Or `ADMIN_PASSWORD_FILE` |
+| `ADMIN_PASSWORD` | **First start only** | 15-72 bytes, not a common password and not the username or "skilloper"; no character types required. Or `ADMIN_PASSWORD_FILE` |
 
 **The Admin vars only create the first Admin.** While no Admin exists, the server needs them and creates the Admin from them, storing only a hash of the password. It refuses to start if they are missing or invalid, or if `ADMIN_USERNAME` already belongs to a user. Once an Admin exists they are ignored: changing them changes nothing, and the server logs a warning naming the ones still set, without their values. Remove them from your config after the first start. To fix a forgotten password, see [Reset a password](#reset-a-password).
 
@@ -164,7 +164,7 @@ DB_DRIVER=postgres \
 DATABASE_URL="postgres://user:pass@host:5432/skilloper?sslmode=require" \
 JWT_SECRET="your-production-secret-at-least-32-chars" \
 ADMIN_USERNAME="admin_user" \
-ADMIN_PASSWORD="SecurePass123!" \
+ADMIN_PASSWORD="a long admin passphrase" \
 REDIS_URL="redis://localhost:6379" \
 TLS_CERT_FILE="/etc/letsencrypt/live/example.com/fullchain.pem" \
 TLS_KEY_FILE="/etc/letsencrypt/live/example.com/privkey.pem" \

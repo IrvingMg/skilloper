@@ -73,7 +73,7 @@ func TestPasswordReconfirmationCountsAsFailedLogin(t *testing.T) {
 	alice.ip = ipA
 
 	alice.do(http.MethodPost, "/api/v1/users/me/deletion", map[string]any{"password": "Wrong12345"}).expectError(http.StatusUnauthorized, "INVALID_CREDENTIALS")
-	alice.do(http.MethodPut, "/api/v1/users/me/password", map[string]any{"current_password": "Wrong12345", "new_password": "Another12345"}).
+	alice.do(http.MethodPut, "/api/v1/users/me/password", map[string]any{"current_password": "Wrong12345", "new_password": "another long passphrase"}).
 		expectError(http.StatusUnauthorized, "INVALID_CREDENTIALS")
 	alice.do(http.MethodPost, "/api/v1/users/me/history-clearance", map[string]any{"password": testPassword}).
 		expectError(http.StatusTooManyRequests, "TOO_MANY_FAILED_LOGINS")
