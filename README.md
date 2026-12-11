@@ -15,7 +15,7 @@ A self-training platform for practicing with your own custom quizzes.
 ## Quick Start
 
 ### Prerequisites
-- Go 1.25+
+- Go 1.26+
 - Flutter SDK (Dart 3.9+)
 - Make
 - Docker (optional)

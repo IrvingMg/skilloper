@@ -4,7 +4,7 @@ Go REST API backend for the Skilloper platform (Gin, GORM, Zap). For setup and t
 
 ## Prerequisites
 
-- Go 1.25+
+- Go 1.26+
 - SQLite (default, nothing to install) or PostgreSQL
 - Redis (only when rate limiting is enabled)
 
