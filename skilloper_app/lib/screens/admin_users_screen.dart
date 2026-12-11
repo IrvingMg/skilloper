@@ -5,9 +5,12 @@ import '../models/invite.dart';
 import '../models/plan.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_icons.dart';
 import '../utils/date_formatter.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils/web_clipboard.dart';
+import '../widgets/plan_selector.dart';
+import '../widgets/state_views.dart';
 
 /// Admin-only list of pending Invites and of users with a control for each user's Plan.
 class AdminUsersScreen extends StatefulWidget {
@@ -140,53 +143,68 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.surfaceWhite,
       appBar: AppBar(title: const Text('Users')),
       body: _buildBody(),
     );
   }
 
   Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (_isLoading) return const LoadingView();
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!, style: const TextStyle(color: AppColors.error)),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: _load, child: const Text('Retry')),
-          ],
-        ),
+      return ErrorStateView(
+        title: 'Could not load users',
+        subtitle: _error,
+        onRetry: _load,
       );
     }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
+        padding: const EdgeInsets.all(AppSpacing.pageSpacing),
         children: [
-          _SectionHeader(
-            title: 'Pending invites',
-            action: TextButton.icon(
-              onPressed: _creatingInvite ? null : _createInvite,
-              icon: const Icon(Icons.add),
-              label: const Text('New invite'),
-            ),
-          ),
-          if (_invites.isEmpty)
-            const ListTile(
-              title: Text(
-                'No pending invites',
-                style: TextStyle(color: AppColors.textSecondary),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SectionHeader(
+                    title: 'Pending invites',
+                    action: FilledButton.tonalIcon(
+                      onPressed: _creatingInvite ? null : _createInvite,
+                      icon: const Icon(Icons.add, size: AppIconSizes.md),
+                      label: const Text('New invite'),
+                    ),
+                  ),
+                  _SectionCard(
+                    children: _invites.isEmpty
+                        ? [
+                            const ListTile(
+                              leading: Icon(
+                                Icons.mail_outline,
+                                color: AppColors.textTertiary,
+                              ),
+                              title: Text(
+                                'No pending invites',
+                                style: TextStyle(color: AppColors.textTertiary),
+                              ),
+                            ),
+                          ]
+                        : [
+                            for (final invite in _invites)
+                              _buildInviteTile(invite),
+                          ],
+                  ),
+                  const SizedBox(height: AppSpacing.pageSpacing),
+                  const _SectionHeader(title: 'Users'),
+                  _SectionCard(
+                    children: [for (final user in _users) _buildUserTile(user)],
+                  ),
+                ],
               ),
             ),
-          for (final invite in _invites) _buildInviteTile(invite),
-          const SizedBox(height: 8),
-          const _SectionHeader(title: 'Users'),
-          for (final user in _users) ...[
-            _buildUserTile(user),
-            const Divider(height: 1),
-          ],
+          ),
         ],
       ),
     );
@@ -194,25 +212,34 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
   Widget _buildInviteTile(Invite invite) {
     return ListTile(
-      leading: const Icon(Icons.vpn_key_outlined),
+      leading: const Icon(
+        Icons.vpn_key_outlined,
+        color: AppColors.textSecondary,
+      ),
       title: SelectableText(
         invite.code,
-        style: const TextStyle(fontFamily: 'monospace', letterSpacing: 1),
+        style: const TextStyle(
+          fontFamily: 'monospace',
+          letterSpacing: 1,
+          fontWeight: FontWeight.w500,
+          color: AppColors.textPrimary,
+        ),
       ),
       subtitle: Text(
         '${invite.plan.label} · expires ${formatRelativeDateWithTime(invite.expiresAt)}',
+        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
             tooltip: 'Copy code',
-            icon: const Icon(Icons.copy),
+            icon: const Icon(Icons.copy, color: AppColors.textSecondary),
             onPressed: () => _copy(invite.code, 'Code'),
           ),
           IconButton(
             tooltip: 'Copy signup link',
-            icon: const Icon(Icons.link),
+            icon: const Icon(Icons.link, color: AppColors.textSecondary),
             onPressed: () => _copy(_signupLink(invite), 'Signup link'),
           ),
           IconButton(
@@ -227,28 +254,31 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
   Widget _buildUserTile(AdminUser user) {
     return ListTile(
-      title: Text(user.username),
-      subtitle: Text(user.isAdmin ? 'Admin · always Premium' : user.plan.label),
       leading: Icon(
-        user.isAdmin ? Icons.admin_panel_settings : Icons.person_outline,
+        user.isAdmin
+            ? Icons.admin_panel_settings_outlined
+            : Icons.person_outline,
+        color: AppColors.textSecondary,
       ),
-      trailing: user.isAdmin
-          ? null
-          : DropdownButton<Plan>(
-              value: user.plan,
-              underline: const SizedBox.shrink(),
-              items: [
-                for (final plan in Plan.values)
-                  DropdownMenuItem(value: plan, child: Text(plan.label)),
-              ],
-              onChanged: _updating.contains(user.id)
-                  ? null
-                  : (plan) {
-                      if (plan != null && plan != user.plan) {
-                        _setPlan(user, plan);
-                      }
-                    },
-            ),
+      title: Text(
+        user.username,
+        style: const TextStyle(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      subtitle: user.isAdmin
+          ? const Text(
+              'Admin · always Premium',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            )
+          : null,
+      trailing: PlanSelector(
+        value: user.isAdmin ? Plan.premium : user.plan,
+        onChanged: user.isAdmin || _updating.contains(user.id)
+            ? null
+            : (plan) => _setPlan(user, plan),
+      ),
     );
   }
 }
@@ -262,19 +292,56 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
+      padding: const EdgeInsets.only(
+        left: AppSpacing.xs,
+        bottom: AppSpacing.sm,
+      ),
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          ),
-          ?action,
+            ?action,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bordered group of tiles, styled like the Profile screen's settings list.
+class _SectionCard extends StatelessWidget {
+  final List<Widget> children;
+
+  const _SectionCard({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                color: AppColors.outline.withValues(alpha: 0.2),
+              ),
+            children[i],
+          ],
         ],
       ),
     );
@@ -300,20 +367,19 @@ class _NewInviteDialogState extends State<_NewInviteDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('The invited account starts on this Plan:'),
-          const SizedBox(height: 12),
-          SegmentedButton<Plan>(
-            segments: [
-              for (final plan in Plan.values)
-                ButtonSegment(value: plan, label: Text(plan.label)),
-            ],
-            selected: {_plan},
-            onSelectionChanged: (s) => setState(() => _plan = s.first),
+          const Text(
+            'The invited account starts on this Plan:',
+            style: TextStyle(color: AppColors.textSecondary),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
+          PlanSelector(
+            value: _plan,
+            onChanged: (plan) => setState(() => _plan = plan),
+          ),
+          const SizedBox(height: AppSpacing.md),
           const Text(
             'The code works once, until it expires.',
-            style: TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(color: AppColors.textTertiary, fontSize: 12),
           ),
         ],
       ),
@@ -322,7 +388,7 @@ class _NewInviteDialogState extends State<_NewInviteDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        ElevatedButton(
           onPressed: () => Navigator.pop(context, _plan),
           child: const Text('Create'),
         ),
