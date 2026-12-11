@@ -20,6 +20,10 @@ GOBIN ?= $(shell go env GOPATH)/bin
 # Build variables
 API_URL ?= /api/v1
 
+# Web files the server sends gzipped (keep in sync with the Dockerfile)
+GZIP_FILES = \( -name '*.js' -o -name '*.wasm' -o -name '*.json' -o -name '*.html' \
+	-o -name '*.css' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' -o -name 'NOTICES' \)
+
 # ==============================================================================
 # Help
 # ==============================================================================
@@ -151,6 +155,7 @@ fix: fix-api fix-app
 build-app:
 	@echo "Building Flutter web app..."
 	cd skilloper_app && flutter build web --release --dart-define=API_URL=$(API_URL)
+	find skilloper_app/build/web -type f $(GZIP_FILES) -exec gzip -9 -k -n -f {} +
 	@echo "Flutter build complete: skilloper_app/build/web/"
 
 build-api:

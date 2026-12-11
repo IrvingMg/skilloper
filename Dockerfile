@@ -25,6 +25,11 @@ COPY --chown=flutter:flutter skilloper_app/ ./
 
 RUN flutter build web --release --dart-define=API_URL=/api/v1
 
+# Gzipped copies the server sends to browsers that accept them (keep in sync with the Makefile)
+RUN find build/web -type f \( -name '*.js' -o -name '*.wasm' -o -name '*.json' -o -name '*.html' \
+    -o -name '*.css' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' -o -name 'NOTICES' \) \
+    -exec gzip -9 -k -n -f {} +
+
 # =============================================================================
 # Stage 2: Build Go API Binary
 # =============================================================================

@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"io/fs"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -317,10 +320,42 @@ func (s *Server) setupDirStaticFiles() error {
 }
 
 func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
-	httpFS := http.FS(staticFS)
+	var etags sync.Map
 
+	etagFor := func(name string) (string, error) {
+		if etag, ok := etags.Load(name); ok {
+			return etag.(string), nil
+		}
+		file, err := staticFS.Open(name)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = file.Close() }()
+		hash := sha256.New()
+		if _, err := io.Copy(hash, file); err != nil {
+			return "", err
+		}
+		etag := `"` + hex.EncodeToString(hash.Sum(nil)[:16]) + `"`
+		etags.Store(name, etag)
+		return etag, nil
+	}
+
+	// The build stores a gzipped copy next to each compressible file, so serving
+	// it costs no CPU at runtime.
 	serveFile := func(c *gin.Context, name string) {
-		file, err := httpFS.Open(name)
+		served := name
+		if strings.Contains(c.GetHeader("Accept-Encoding"), "gzip") {
+			if _, err := fs.Stat(staticFS, name+".gz"); err == nil {
+				served = name + ".gz"
+			}
+		}
+
+		etag, err := etagFor(served)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
+			return
+		}
+		file, err := staticFS.Open(served)
 		if err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
@@ -330,14 +365,18 @@ func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
 				s.log.Warn("Failed to close embedded file", zap.Error(err))
 			}
 		}()
-
-		stat, err := file.Stat()
-		if err != nil || stat.IsDir() {
+		content, ok := file.(io.ReadSeeker)
+		if !ok {
 			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
 		}
 
-		http.ServeContent(c.Writer, c.Request, name, stat.ModTime(), file.(io.ReadSeeker))
+		c.Header("Vary", "Accept-Encoding")
+		c.Header("ETag", etag)
+		if served != name {
+			c.Header("Content-Encoding", "gzip")
+		}
+		http.ServeContent(c.Writer, c.Request, name, time.Time{}, content)
 	}
 
 	return func(c *gin.Context) {
@@ -360,10 +399,7 @@ func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
 			return
 		}
 
-		if file, err := staticFS.Open(cleanPath); err == nil {
-			if closeErr := file.Close(); closeErr != nil {
-				s.log.Warn("Failed to close static file", zap.Error(closeErr))
-			}
+		if info, err := fs.Stat(staticFS, cleanPath); err == nil && !info.IsDir() {
 			s.setCacheHeaders(c, path)
 			serveFile(c, cleanPath)
 			return
@@ -415,19 +451,14 @@ func (s *Server) dirFileHandler(absStaticDir string) gin.HandlerFunc {
 	}
 }
 
+// Flutter's build output keeps the same file names across releases, so nothing
+// may be cached without checking; ETags or Last-Modified make the check cheap.
 func (s *Server) setCacheHeaders(c *gin.Context, path string) {
 	if path == "/" || path == "/index.html" {
 		c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 		return
 	}
-
-	ext := filepath.Ext(path)
-	switch ext {
-	case ".js", ".css", ".woff2", ".woff", ".ttf", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".wasm":
-		c.Header("Cache-Control", "public, max-age=31536000, immutable")
-	default:
-		c.Header("Cache-Control", "public, max-age=3600")
-	}
+	c.Header("Cache-Control", "no-cache")
 }
 
 func (s *Server) maxBodySizeMiddleware() gin.HandlerFunc {

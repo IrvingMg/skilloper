@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -52,16 +54,16 @@ func TestStaticFileHandler(t *testing.T) {
 			expectedCache:  "no-cache, no-store, must-revalidate",
 		},
 		{
-			name:           "serve js with immutable cache",
+			name:           "serve js, revalidated",
 			path:           "/app.js",
 			expectedStatus: http.StatusOK,
-			expectedCache:  "public, max-age=31536000, immutable",
+			expectedCache:  "no-cache",
 		},
 		{
-			name:           "serve nested css with immutable cache",
+			name:           "serve nested css, revalidated",
 			path:           "/assets/style.css",
 			expectedStatus: http.StatusOK,
-			expectedCache:  "public, max-age=31536000, immutable",
+			expectedCache:  "no-cache",
 		},
 		{
 			name:           "SPA fallback for unknown route",
@@ -175,15 +177,15 @@ func TestSetCacheHeaders(t *testing.T) {
 	}{
 		{"/", "no-cache, no-store, must-revalidate"},
 		{"/index.html", "no-cache, no-store, must-revalidate"},
-		{"/main.js", "public, max-age=31536000, immutable"},
-		{"/style.css", "public, max-age=31536000, immutable"},
-		{"/font.woff2", "public, max-age=31536000, immutable"},
-		{"/image.png", "public, max-age=31536000, immutable"},
-		{"/image.jpg", "public, max-age=31536000, immutable"},
-		{"/icon.svg", "public, max-age=31536000, immutable"},
-		{"/app.wasm", "public, max-age=31536000, immutable"},
-		{"/data.json", "public, max-age=3600"},
-		{"/manifest.webmanifest", "public, max-age=3600"},
+		{"/main.js", "no-cache"},
+		{"/style.css", "no-cache"},
+		{"/font.woff2", "no-cache"},
+		{"/image.png", "no-cache"},
+		{"/image.jpg", "no-cache"},
+		{"/icon.svg", "no-cache"},
+		{"/app.wasm", "no-cache"},
+		{"/data.json", "no-cache"},
+		{"/manifest.webmanifest", "no-cache"},
 	}
 
 	for _, tt := range tests {
@@ -232,16 +234,16 @@ func TestEmbeddedFileHandler(t *testing.T) {
 			expectedCache:  "no-cache, no-store, must-revalidate",
 		},
 		{
-			name:           "serve js with immutable cache",
+			name:           "serve js, revalidated",
 			path:           "/app.js",
 			expectedStatus: http.StatusOK,
-			expectedCache:  "public, max-age=31536000, immutable",
+			expectedCache:  "no-cache",
 		},
 		{
 			name:           "serve nested css",
 			path:           "/assets/style.css",
 			expectedStatus: http.StatusOK,
-			expectedCache:  "public, max-age=31536000, immutable",
+			expectedCache:  "no-cache",
 		},
 		{
 			name:           "SPA fallback for unknown route",
@@ -286,5 +288,96 @@ func TestEmbeddedFileHandler(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func gzipped(t *testing.T, data string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write([]byte(data)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func serveEmbedded(handler gin.HandlerFunc, path string, headers map[string]string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", path, nil)
+	for k, v := range headers {
+		c.Request.Header.Set(k, v)
+	}
+	handler(c)
+	c.Writer.WriteHeaderNow()
+	return w
+}
+
+func TestEmbeddedFileHandler_ETagRevalidation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s := &Server{}
+	handler := s.embeddedFileHandler(fstest.MapFS{
+		"index.html": {Data: []byte("<html></html>")},
+		"main.js":    {Data: []byte("console.log('v1')")},
+	})
+
+	first := serveEmbedded(handler, "/main.js", nil)
+	etag := first.Header().Get("ETag")
+	if first.Code != http.StatusOK || etag == "" {
+		t.Fatalf("expected 200 with an ETag, got %d and %q", first.Code, etag)
+	}
+
+	again := serveEmbedded(handler, "/main.js", map[string]string{"If-None-Match": etag})
+	if again.Code != http.StatusNotModified {
+		t.Errorf("expected 304 for a matching ETag, got %d", again.Code)
+	}
+
+	changed := s.embeddedFileHandler(fstest.MapFS{
+		"index.html": {Data: []byte("<html></html>")},
+		"main.js":    {Data: []byte("console.log('v2')")},
+	})
+	if w := serveEmbedded(changed, "/main.js", map[string]string{"If-None-Match": etag}); w.Code != http.StatusOK {
+		t.Errorf("expected 200 after the file changed, got %d", w.Code)
+	}
+}
+
+func TestEmbeddedFileHandler_Gzip(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	gz := gzipped(t, "console.log('app')")
+	s := &Server{}
+	handler := s.embeddedFileHandler(fstest.MapFS{
+		"index.html": {Data: []byte("<html></html>")},
+		"app.js":     {Data: []byte("console.log('app')")},
+		"app.js.gz":  {Data: gz},
+		"plain.js":   {Data: []byte("console.log('plain')")},
+	})
+
+	w := serveEmbedded(handler, "/app.js", map[string]string{"Accept-Encoding": "gzip, br"})
+	if w.Header().Get("Content-Encoding") != "gzip" || !bytes.Equal(w.Body.Bytes(), gz) {
+		t.Errorf("expected the gzipped file, got encoding %q", w.Header().Get("Content-Encoding"))
+	}
+	if ct := w.Header().Get("Content-Type"); ct != "text/javascript; charset=utf-8" {
+		t.Errorf("expected the original file's content type, got %q", ct)
+	}
+	if w.Header().Get("Vary") != "Accept-Encoding" {
+		t.Errorf("expected Vary: Accept-Encoding, got %q", w.Header().Get("Vary"))
+	}
+	if w.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("expected no-cache, got %q", w.Header().Get("Cache-Control"))
+	}
+
+	plainETag := serveEmbedded(handler, "/app.js", nil)
+	if plainETag.Header().Get("Content-Encoding") != "" || plainETag.Body.String() != "console.log('app')" {
+		t.Errorf("expected the uncompressed file without Accept-Encoding")
+	}
+	if plainETag.Header().Get("ETag") == w.Header().Get("ETag") {
+		t.Errorf("gzipped and plain responses must have different ETags")
+	}
+
+	if w := serveEmbedded(handler, "/plain.js", map[string]string{"Accept-Encoding": "gzip"}); w.Header().Get("Content-Encoding") != "" {
+		t.Errorf("expected no Content-Encoding when there is no .gz file")
 	}
 }
