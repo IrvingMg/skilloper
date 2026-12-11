@@ -1,7 +1,7 @@
 .PHONY: help start start-api start-app install-deps clean-all stop \
         build build-app build-api run test test-api test-app \
         build-docker run-docker stop-docker \
-        verify verify-api verify-app fix fix-api fix-app
+        verify verify-api verify-app fix fix-api fix-app backup-db
 
 # Default environment variables (can be overridden: LOG_LEVEL=debug make start-api)
 APP_ENV ?= development
@@ -56,6 +56,9 @@ help:
 	@echo "  build-docker Build Docker image"
 	@echo "  run-docker   Run Docker container"
 	@echo "  stop-docker  Stop Docker container"
+	@echo ""
+	@echo "Database:"
+	@echo "  backup-db    Dump the PostgreSQL database at DATABASE_URL into backups/"
 	@echo ""
 	@echo "Cleanup:"
 	@echo "  clean-all    Remove database, binaries, builds, and logs"
@@ -222,6 +225,16 @@ stop-docker:
 	docker stop skilloper 2>/dev/null || true
 	docker rm skilloper 2>/dev/null || true
 	@echo "Container stopped."
+
+# ==============================================================================
+# Database
+# ==============================================================================
+backup-db:
+	@test -n "$${DATABASE_URL}" || { echo "Set DATABASE_URL to the PostgreSQL URL to back up"; exit 1; }
+	@mkdir -p backups
+	pg_dump --format=custom --no-owner --no-privileges --dbname="$${DATABASE_URL}" \
+		--file=backups/skilloper-$$(date +%Y%m%d-%H%M%S).dump
+	@ls -lh backups | tail -n 1
 
 # ==============================================================================
 # Cleanup

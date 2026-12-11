@@ -182,6 +182,62 @@ PORT=443 \
 ./build/skilloper
 ```
 
+## Deploying
+
+The live instance runs on Render's free web service with a Neon free Postgres database, both in Frankfurt (see [ADR 0005](../docs/adr/0005-deploy-to-render-free-with-neon-on-github-releases.md)). Publishing a GitHub Release builds the image `ghcr.io/irvingmg/skilloper:<version>` and deploys it. Pushes to `main` only run CI.
+
+### Ship a version
+
+```bash
+gh release create v0.2.0 --target main --generate-notes
+```
+
+Or publish a Release from the GitHub page with a new `vX.Y.Z` tag. The Release workflow:
+1. Runs the same checks as CI and stops if any fail.
+2. Builds the image and pushes it as `vX.Y.Z` and `latest`.
+3. Calls Render's deploy hook with that version.
+
+**Rollback:** in Actions, run the Release workflow by hand with an earlier version, for example `v0.1.0`. It deploys that version's image without building anything.
+
+### One-time setup
+
+1. **Neon:** create a project in AWS Europe Central 1 (Frankfurt). Copy the connection string with connection pooling **off** (the host without `-pooler`).
+2. **First image:** publish Release `v0.1.0`. The deploy step only warns, because Render isn't set up yet. In GitHub, open the `skilloper` package's settings and change its visibility to **Public** so Render can pull it.
+3. **Render:** New → Web Service → Existing Image → `ghcr.io/irvingmg/skilloper:latest`, region Frankfurt, instance type Free, health check path `/api/v1/health`, with these environment variables:
+
+   | Variable | Value |
+   |----------|-------|
+   | `DB_DRIVER` | `postgres` |
+   | `DATABASE_URL` | The Neon connection string |
+   | `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` | `5` / `2` |
+   | `JWT_SECRET` | `openssl rand -base64 48` |
+   | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | The first Admin |
+   | `GENERATION_ENABLED` / `GENERATION_API_KEY` | `true` and the provider key, to turn on generation |
+
+   The image already sets `APP_ENV=production`, and Render sets `PORT`. `ALLOWED_ORIGINS` isn't needed because the app and the API share one origin.
+4. **Deploy hook:** in the Render service settings, copy the Deploy Hook URL. Store it in GitHub under Settings → Secrets and variables → Actions as `RENDER_DEPLOY_HOOK_URL`.
+5. **After the first start:** sign in as the Admin and change the password if you like. Then remove `ADMIN_USERNAME` and `ADMIN_PASSWORD` from Render (see [ADR 0004](../docs/adr/0004-admin-env-vars-only-create-the-first-admin.md)).
+6. **Client IP:** follow [Client IP Behind a Proxy](#client-ip-behind-a-proxy) to set `TRUSTED_PROXIES` for Render's proxies. Until then, every visitor shares one rate-limit and failed-login IP.
+
+### Limits of the free tier
+
+- The app sleeps after 15 minutes without requests, and the first visit after that takes about a minute.
+- Render can restart it at any time. A restart loses running Generations (they are marked failed) and in-memory rate limits.
+- Outbound bandwidth is 5 GB a month. Going over suspends the service until the next month.
+
+Render Starter ($7 a month) removes the sleep.
+
+### Back up and restore
+
+Use the Neon connection string and `pg_dump`/`pg_restore` 17 or newer (Debian/Ubuntu package `postgresql-client-17`):
+
+```bash
+DATABASE_URL='postgres://...' make backup-db     # writes backups/skilloper-<date>.dump
+pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$DATABASE_URL" backups/skilloper-<date>.dump
+```
+
+Neon's free plan can also restore the database to any point in the last 6 hours.
+
 ## Reset a password
 
 To set a new password for any user, the Admin included, run this on the host with the same environment as the server:
@@ -200,6 +256,13 @@ In Docker, where the container already has the database settings:
 
 ```bash
 docker exec -it skilloper ./skilloper reset-password <username>
+```
+
+On Render's free plan there is no shell, so run the command from your own machine against the Neon database:
+
+```bash
+docker run --rm -it -e DB_DRIVER=postgres -e DATABASE_URL='postgres://...' \
+  ghcr.io/irvingmg/skilloper:latest reset-password <username>
 ```
 
 - It asks for the new password twice without showing it. There is no password argument or flag, so the password never lands in shell history or `ps`.

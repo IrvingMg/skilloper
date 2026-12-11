@@ -61,6 +61,8 @@ DATABASE_URL='postgres://user:pass@host:5432/db' DB_DRIVER=postgres make run-doc
 
 `make run` and `make run-docker` fill in placeholder secrets so they start out of the box; they're for trying a production build locally, not for deploying. In production `.env` is ignored: set the configuration in the server's environment, with secrets as files if you can. See [Configuring production](skilloper-api/README.md#configuring-production).
 
+The live instance is deployed by publishing a GitHub Release; see [Deploying](skilloper-api/README.md#deploying).
+
 For all settings (database, auth, rate limiting, TLS, static files, quiz generation and choosing a model), see the [API configuration](skilloper-api/README.md#configuration).
 
 Run `make help` for all commands.
