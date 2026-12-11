@@ -193,7 +193,7 @@ make release VERSION=v0.2.0
 make release VERSION=v0.1.0 NOTES='First version: practice and exam modes, quiz import and generation'
 ```
 
-It only releases from a clean `main` that matches `origin/main`. It lists the `feat:`, `fix:` and other user-facing commits since the last release as notes (pass `NOTES` to write your own, which the first release needs). It creates a **draft** Release and prints its link. Nothing is tagged or deployed yet: check the notes on GitHub, edit them if you like, then click **Publish release**. Publishing creates the tag and starts the Release workflow:
+It only releases from a clean `main` that matches `origin/main`. The notes group the commits since the last release under Features (`feat:`), Fixes (`fix:`) and Other, leave out internal ones (`docs:`, `ci:`, `build:`, `chore:`, `refactor:`, `test:`, `style:`), and end with the Docker image and a link to the full changelog. Pass `NOTES` to write the changes yourself, which the first release needs. It creates a **draft** Release and prints its link. Nothing is tagged or deployed yet: check the notes on GitHub, edit them if you like, then click **Publish release**. Publishing creates the tag and starts the Release workflow:
 1. Runs the same checks as CI and stops if any fail.
 2. Builds the image and pushes it as `vX.Y.Z` and `latest`.
 3. Calls Render's deploy hook with that version.

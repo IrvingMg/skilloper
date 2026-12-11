@@ -81,6 +81,7 @@ Key patterns:
 - **Minimal comments**: Code should be self-documenting. Only add comments for non-obvious logic.
 - **No over-engineering**: Keep solutions simple and focused on the task at hand.
 - **Consistent patterns**: Follow existing patterns in the codebase.
+- **Conventional Commits**: Start commit messages with `feat:`, `fix:`, `docs:`, `ci:`, `build:`, `chore:`, `refactor:` or `test:` (optionally with a scope, e.g. `fix(app):`). `make release` groups them into Features, Fixes and Other in the release notes and leaves out the internal types (`docs`, `ci`, `build`, `chore`, `refactor`, `test`, `style`).
 
 ## Question Types
 

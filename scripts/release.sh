@@ -20,17 +20,53 @@ if [ "$commit" != "$(git rev-parse origin/main)" ]; then
   exit 1
 fi
 
-notes="${NOTES:-}"
-if [ -z "$notes" ]; then
-  previous="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+previous="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+changes="${NOTES:-}"
+if [ -z "$changes" ]; then
   if [ -z "$previous" ]; then
     echo "No earlier release to list changes from: pass NOTES='...'." >&2
     exit 1
   fi
-  notes="$(git log --pretty='- %s' "$previous..HEAD" \
-    | grep -vE '^- (docs|chore|ci|test|style|build|refactor)(\(.*\))?!?:' || true)"
-  notes="${notes:-Maintenance release.}"
+  # Groups user-facing commits by Conventional Commits type and drops internal ones.
+  changes="$(git log --reverse --pretty='%s' "$previous..HEAD" | awk '
+    function item(text, breaking) {
+      text = toupper(substr(text, 1, 1)) substr(text, 2)
+      return "- " (breaking ? "**Breaking:** " : "") text "\n"
+    }
+    {
+      if (match($0, /^[a-z]+(\([^)]*\))?!?: /)) {
+        prefix = substr($0, 1, RLENGTH); text = substr($0, RLENGTH + 1)
+        type = prefix; sub(/[(!:].*/, "", type)
+        breaking = index(prefix, "!") > 0
+      } else {
+        type = ""; text = $0; breaking = 0
+      }
+      if (type ~ /^(docs|chore|ci|test|style|build|refactor)$/) next
+      if (type == "feat") features = features item(text, breaking)
+      else if (type == "fix") fixes = fixes item(text, breaking)
+      else other = other item(text, breaking)
+    }
+    END {
+      if (features) printf "### Features\n%s\n", features
+      if (fixes) printf "### Fixes\n%s\n", fixes
+      if (other) printf "### Other\n%s\n", other
+    }')"
+  changes="${changes:-- Maintenance release.}"
 fi
+
+repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+if [ -n "$previous" ]; then
+  changelog="https://github.com/$repo/compare/$previous...$version"
+else
+  changelog="https://github.com/$repo/commits/$version"
+fi
+
+notes="## What's changed
+
+$changes
+
+**Docker image:** \`ghcr.io/irvingmg/skilloper:$version\`
+**Full changelog:** $changelog"
 
 gh release create "$version" --draft --target "$commit" --title "$version" --notes "$notes"
 echo "Draft created. Check it on GitHub, then Publish release to build and deploy $version."
