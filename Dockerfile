@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN useradd -m flutter
 USER flutter
 
-ENV FLUTTER_VERSION=3.35.3
+ENV FLUTTER_VERSION=3.50.2
 ENV FLUTTER_HOME=/home/flutter/sdk
 ENV PATH="${FLUTTER_HOME}/bin:${PATH}"
 
