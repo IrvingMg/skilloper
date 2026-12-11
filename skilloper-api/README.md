@@ -12,6 +12,16 @@ Go REST API backend for the Skilloper platform (Gin, GORM, Zap). For setup and t
 
 Copy `.env.example` to `.env` for local development. The `.env` file is only loaded when `APP_ENV=development`, which `make start` and `make start-api` set for you.
 
+### Configuring production
+
+In production (`APP_ENV=production`, or `APP_ENV` unset) `.env` is ignored. The server reads only its process environment and, for secrets, the files named by the `_FILE` variables (see [Secrets in files](#secrets-in-files)). Set the environment with whatever runs the server, for example:
+
+- Docker: `docker run --env-file /etc/skilloper/env ...`, or `environment:` / `env_file:` in Compose
+- systemd: `EnvironmentFile=/etc/skilloper/env` in the unit
+- Kubernetes or a hosting platform: its env settings, with secrets mounted as files where it supports that
+
+Keep that file readable only by the account that runs the server. The `reset-password` command reads its settings the same way, so it needs the same environment (see [Reset a password](#reset-a-password)).
+
 ### Secrets in files
 
 `ADMIN_PASSWORD`, `JWT_SECRET`, `GENERATION_API_KEY`, `DATABASE_URL` and `REDIS_URL` can each be given as a file instead, with `ADMIN_PASSWORD_FILE`, `JWT_SECRET_FILE`, `GENERATION_API_KEY_FILE`, `DATABASE_URL_FILE` and `REDIS_URL_FILE`, for example `JWT_SECRET_FILE=/run/secrets/jwt_secret` with Docker or Kubernetes secrets. That keeps them out of `docker inspect` and the process environment.
@@ -174,10 +184,16 @@ PORT=443 \
 
 ## Reset a password
 
-To set a new password for any user, the Admin included, run this on the host:
+To set a new password for any user, the Admin included, run this on the host with the same environment as the server:
 
 ```bash
 ./build/skilloper reset-password <username>
+```
+
+If the server gets its settings from an env file (systemd `EnvironmentFile=`, `--env-file`), load it first, or the command falls back to the default `skilloper.db` in the current directory and stops with "no database at DATABASE_PATH":
+
+```bash
+sudo -u skilloper sh -c 'set -a; . /etc/skilloper/env; set +a; ./build/skilloper reset-password <username>'
 ```
 
 In Docker, where the container already has the database settings:

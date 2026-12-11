@@ -94,7 +94,8 @@ Copy `.env.example` to `.env` for local development. Required variables:
 - `ADMIN_USERNAME` / `ADMIN_PASSWORD` - First Admin, required on first start only and ignored (with a warning) once an Admin exists; remove them afterwards in production
 
 Key optional variables:
-- `APP_ENV` - `development` (auto-loads .env) or `production`
+- `APP_ENV` - `development` (auto-loads .env) or `production` (ignores .env; reads only the process environment)
+- `ADMIN_PASSWORD`, `JWT_SECRET`, `GENERATION_API_KEY`, `DATABASE_URL`, `REDIS_URL` - each can be a file instead via its `_FILE` variable
 - `DB_DRIVER` - `sqlite` (default) or `postgres`
 - `DATABASE_URL` - PostgreSQL connection URL (required when DB_DRIVER=postgres)
 - `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` - PostgreSQL connection pool settings
