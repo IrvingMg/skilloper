@@ -116,6 +116,7 @@ func (s *Server) setupMiddleware() {
 	s.log.Info("Setting up middleware")
 
 	s.router.Use(gin.Recovery())
+	s.router.Use(middleware.ClientIPDebug(s.log))
 	s.router.Use(s.maxBodySizeMiddleware())
 
 	// CSRF not needed: using Authorization headers, not cookies

@@ -110,7 +110,7 @@ Rate limits and failed logins are counted per client IP. By default that is the 
 | `TRUSTED_PROXIES` | - | Comma-separated IPs or CIDR ranges of the proxies whose client-IP headers are believed |
 | `CLIENT_IP_HEADER` | - | Header to read the client IP from, for example `X-Real-IP`. By default `X-Forwarded-For`, then `X-Real-IP` |
 
-Before relying on these on a real host, deploy, log the incoming headers and connection address, and send a forged `X-Forwarded-For` to see whether the host replaces it or appends to it.
+Before relying on these on a real host, find out what its proxy sends. With `LOG_LEVEL=debug`, every API request logs a `Client IP` entry with the connection address, the client IP the server settled on, and the `X-Forwarded-For`, `X-Real-IP`, `CF-Connecting-IP` and `True-Client-IP` headers. Send a request with a forged `X-Forwarded-For` to see whether the host replaces it or appends to it, then set these variables and switch back to `info`.
 
 ### Quiz Generation
 
