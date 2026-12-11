@@ -84,7 +84,7 @@ func userMessage(in Input) string {
 	var sb strings.Builder
 	sb.WriteString("## Settings\n\n")
 	fmt.Fprintf(&sb, "Number of questions: %d\n", in.Settings.QuestionCount)
-	fmt.Fprintf(&sb, "Max options per question: %d (at least 2)\n", in.Settings.MaxOptions)
+	fmt.Fprintf(&sb, "Options per question: %d\n", in.Settings.MaxOptions)
 
 	if in.Focus != "" {
 		fmt.Fprintf(&sb, "\n## Focus\n\nOnly write questions about: %s\n", in.Focus)

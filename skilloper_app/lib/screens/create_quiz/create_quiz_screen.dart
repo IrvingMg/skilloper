@@ -642,7 +642,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'How many answer options each question can have (2-8)',
+          'How many answer options each question can have (2-8). Generated questions aim for this many',
           style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 12),

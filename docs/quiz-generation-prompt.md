@@ -12,7 +12,7 @@ Convert my study notes into a quiz using JSON format.
 ## Settings [customize these]
 
 Quiz type: practice
-Max options per question: 4
+Options per question: 4
 Number of questions: 10-20
 
 ## JSON Format
@@ -107,6 +107,7 @@ Question stems:
 - Avoid trivial questions about minor details
 
 Options:
+- Give each question exactly the number of options per question from the settings. Use fewer (at least 2) only when the question is naturally either/or (true/false, yes/no), or when the notes support too few wrong answers that are clearly wrong yet believable. Never pad with weak filler options
 - Keep all options similar in length and grammatical form
 - Randomize correct answer positions (don't cluster them)
 - Avoid "all of the above" or "none of the above"
