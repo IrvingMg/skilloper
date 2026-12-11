@@ -204,7 +204,7 @@ It only releases from a clean `main` that matches `origin/main`. It lists the `f
 
 1. **Neon:** create a project in AWS Europe Central 1 (Frankfurt). Copy the connection string with connection pooling **off** (the host without `-pooler`).
 2. **First image:** run `make release VERSION=v0.1.0 NOTES='...'`. The deploy step only warns, because Render isn't set up yet. In GitHub, open the `skilloper` package's settings and change its visibility to **Public** so Render can pull it.
-3. **Render:** New → Web Service → Existing Image → `ghcr.io/irvingmg/skilloper:latest`, region Frankfurt, instance type Free, health check path `/api/v1/health`, with these environment variables:
+3. **Render:** New → Web Service → Existing Image → `ghcr.io/irvingmg/skilloper:v0.1.0` (a fixed version, so a restart never switches it; each deploy sets the version), region Frankfurt, instance type Free, health check path `/api/v1/health`, with these environment variables:
 
    | Variable | Value |
    |----------|-------|
