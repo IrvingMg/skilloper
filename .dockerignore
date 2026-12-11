@@ -39,6 +39,8 @@ build/
 # Go
 skilloper-api/skilloper.db
 skilloper-api/.env
+skilloper-api/static/
+backups/
 
 # Claude
 .claude/

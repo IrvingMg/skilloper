@@ -50,7 +50,7 @@ RUN CGO_ENABLED=1 GOOS=linux go build -ldflags="-w -s" -o skilloper .
 # =============================================================================
 # Stage 3: Runtime Image
 # =============================================================================
-FROM alpine:3.21
+FROM alpine:3.25
 
 RUN apk add --no-cache ca-certificates tzdata
 

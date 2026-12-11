@@ -189,10 +189,11 @@ The live instance runs on Render's free web service with a Neon free Postgres da
 ### Ship a version
 
 ```bash
-gh release create v0.2.0 --target main --generate-notes
+make release VERSION=v0.2.0
+make release VERSION=v0.1.0 NOTES='First version: practice and exam modes, quiz import and generation'
 ```
 
-Or publish a Release from the GitHub page with a new `vX.Y.Z` tag. The Release workflow:
+It only releases from a clean `main` that matches `origin/main`. It lists the `feat:`, `fix:` and other user-facing commits since the last release as notes (pass `NOTES` to write your own, which the first release needs). It creates a **draft** Release and prints its link. Nothing is tagged or deployed yet: check the notes on GitHub, edit them if you like, then click **Publish release**. Publishing creates the tag and starts the Release workflow:
 1. Runs the same checks as CI and stops if any fail.
 2. Builds the image and pushes it as `vX.Y.Z` and `latest`.
 3. Calls Render's deploy hook with that version.
@@ -202,7 +203,7 @@ Or publish a Release from the GitHub page with a new `vX.Y.Z` tag. The Release w
 ### One-time setup
 
 1. **Neon:** create a project in AWS Europe Central 1 (Frankfurt). Copy the connection string with connection pooling **off** (the host without `-pooler`).
-2. **First image:** publish Release `v0.1.0`. The deploy step only warns, because Render isn't set up yet. In GitHub, open the `skilloper` package's settings and change its visibility to **Public** so Render can pull it.
+2. **First image:** run `make release VERSION=v0.1.0 NOTES='...'`. The deploy step only warns, because Render isn't set up yet. In GitHub, open the `skilloper` package's settings and change its visibility to **Public** so Render can pull it.
 3. **Render:** New → Web Service → Existing Image → `ghcr.io/irvingmg/skilloper:latest`, region Frankfurt, instance type Free, health check path `/api/v1/health`, with these environment variables:
 
    | Variable | Value |

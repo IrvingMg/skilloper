@@ -1,7 +1,7 @@
 .PHONY: help start start-api start-app install-deps clean-all stop \
         build build-app build-api run test test-api test-app \
         build-docker run-docker stop-docker \
-        verify verify-api verify-app fix fix-api fix-app backup-db
+        verify verify-api verify-app fix fix-api fix-app backup-db release
 
 # Default environment variables (can be overridden: LOG_LEVEL=debug make start-api)
 APP_ENV ?= development
@@ -60,6 +60,9 @@ help:
 	@echo "  build-docker Build Docker image"
 	@echo "  run-docker   Run Docker container"
 	@echo "  stop-docker  Stop Docker container"
+	@echo ""
+	@echo "Release:"
+	@echo "  release      Draft GitHub Release VERSION=vX.Y.Z from origin/main; publish it to deploy"
 	@echo ""
 	@echo "Database:"
 	@echo "  backup-db    Dump the PostgreSQL database at DATABASE_URL into backups/"
@@ -230,6 +233,12 @@ stop-docker:
 	docker stop skilloper 2>/dev/null || true
 	docker rm skilloper 2>/dev/null || true
 	@echo "Container stopped."
+
+# ==============================================================================
+# Release
+# ==============================================================================
+release:
+	@./scripts/release.sh "$(VERSION)"
 
 # ==============================================================================
 # Database
