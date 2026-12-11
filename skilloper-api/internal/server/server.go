@@ -31,6 +31,8 @@ const (
 	readTimeout       = 30 * time.Second
 	writeTimeout      = 30 * time.Second
 	idleTimeout       = 120 * time.Second
+
+	msgNotFound = "Not found"
 )
 
 type Server struct {
@@ -320,7 +322,7 @@ func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
 	serveFile := func(c *gin.Context, name string) {
 		file, err := httpFS.Open(name)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
 		}
 		defer func() {
@@ -331,7 +333,7 @@ func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
 
 		stat, err := file.Stat()
 		if err != nil || stat.IsDir() {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
 		}
 
@@ -342,7 +344,7 @@ func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
 		path := c.Request.URL.Path
 
 		if strings.HasPrefix(path, "/api/") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
 		}
 
@@ -354,7 +356,7 @@ func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
 		// Prevent directory traversal attacks
 		cleanPath = filepath.Clean(cleanPath)
 		if strings.HasPrefix(cleanPath, "..") || strings.HasPrefix(cleanPath, "/") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
 		}
 
@@ -373,7 +375,7 @@ func (s *Server) embeddedFileHandler(staticFS fs.FS) gin.HandlerFunc {
 			return
 		}
 
-		c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 	}
 }
 
@@ -382,7 +384,7 @@ func (s *Server) dirFileHandler(absStaticDir string) gin.HandlerFunc {
 		path := c.Request.URL.Path
 
 		if strings.HasPrefix(path, "/api/") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
 		}
 
@@ -392,7 +394,7 @@ func (s *Server) dirFileHandler(absStaticDir string) gin.HandlerFunc {
 
 		relPath, err := filepath.Rel(absStaticDir, filePath)
 		if err != nil || strings.HasPrefix(relPath, "..") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+			c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 			return
 		}
 
@@ -409,7 +411,7 @@ func (s *Server) dirFileHandler(absStaticDir string) gin.HandlerFunc {
 			return
 		}
 
-		c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": msgNotFound})
 	}
 }
 

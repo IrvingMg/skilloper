@@ -10,6 +10,8 @@ import (
 	apperrors "github.com/irvingmg/skilloper/skilloper-api/internal/errors"
 )
 
+const msgInternalServerError = "Internal server error"
+
 // ErrorHandler provides centralized error handling for HTTP handlers
 type ErrorHandler struct {
 	log *zap.Logger
@@ -29,7 +31,7 @@ func (h *ErrorHandler) Handle(c *gin.Context, err error, operation string) {
 	}
 
 	h.log.Error("Unexpected error", zap.String("operation", operation), zap.Error(err))
-	c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
+	c.JSON(http.StatusInternalServerError, gin.H{"error": msgInternalServerError})
 }
 
 func (h *ErrorHandler) handleAppError(c *gin.Context, appErr *apperrors.AppError, operation string) {
@@ -70,9 +72,9 @@ func (h *ErrorHandler) handleAppError(c *gin.Context, appErr *apperrors.AppError
 		c.JSON(http.StatusForbidden, gin.H{"error": appErr.Message, "code": appErr.Code})
 	case apperrors.ErrTypeDatabase, apperrors.ErrTypeInternal:
 		h.log.Error("Internal error", zap.String("operation", operation), zap.String("code", appErr.Code), zap.Error(appErr))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error", "code": appErr.Code})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgInternalServerError, "code": appErr.Code})
 	default:
 		h.log.Error("Unknown error type", zap.String("operation", operation), zap.Error(appErr))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgInternalServerError})
 	}
 }

@@ -47,6 +47,8 @@ func (e *AppError) Is(target error) bool {
 	return false
 }
 
+const codeUnauthorized = "UNAUTHORIZED"
+
 // Predefined error variables for common cases
 var (
 	// Quiz errors
@@ -297,7 +299,7 @@ var (
 
 	ErrUnauthorized = &AppError{
 		Type:    ErrTypeAuthentication,
-		Code:    "UNAUTHORIZED",
+		Code:    codeUnauthorized,
 		Message: "unauthorized",
 	}
 
@@ -503,19 +505,19 @@ var (
 	// Auth middleware errors
 	ErrMissingAuthHeader = &AppError{
 		Type:    ErrTypeAuthentication,
-		Code:    "UNAUTHORIZED",
+		Code:    codeUnauthorized,
 		Message: "missing authorization header",
 	}
 
 	ErrInvalidAuthFormat = &AppError{
 		Type:    ErrTypeAuthentication,
-		Code:    "UNAUTHORIZED",
+		Code:    codeUnauthorized,
 		Message: "invalid authorization format",
 	}
 
 	ErrMissingToken = &AppError{
 		Type:    ErrTypeAuthentication,
-		Code:    "UNAUTHORIZED",
+		Code:    codeUnauthorized,
 		Message: "missing token",
 	}
 

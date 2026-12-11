@@ -31,6 +31,11 @@ linters:
         - G404
         - G115
 
+    goconst:
+      # Map keys for JSON bodies, sort options and column updates
+      ignore-string-values:
+        - "^(code|error|message|revoked|revoked_at|date_desc|date_asc)$"
+
     misspell:
       locale: US
 
