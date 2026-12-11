@@ -740,9 +740,8 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _draft.questions.length,
-            onReorder: (oldIndex, newIndex) {
+            onReorderItem: (oldIndex, newIndex) {
               setState(() {
-                if (newIndex > oldIndex) newIndex--;
                 final q = _draft.questions.removeAt(oldIndex);
                 _draft.questions.insert(newIndex, q);
               });
