@@ -220,7 +220,11 @@ It only releases from a clean `main` that matches `origin/main`. The notes group
    The image already sets `APP_ENV=production`, and Render sets `PORT`. `ALLOWED_ORIGINS` isn't needed because the app and the API share one origin.
 4. **Deploy hook:** in the Render service settings, copy the Deploy Hook URL. Store it in GitHub under Settings → Secrets and variables → Actions as `RENDER_DEPLOY_HOOK_URL`.
 5. **After the first start:** sign in as the Admin and change the password if you like. Then remove `ADMIN_USERNAME` and `ADMIN_PASSWORD` from Render (see [ADR 0004](../docs/adr/0004-admin-env-vars-only-create-the-first-admin.md)).
-6. **Client IP:** follow [Client IP Behind a Proxy](#client-ip-behind-a-proxy) to set `TRUSTED_PROXIES` for Render's proxies. Until then, every visitor shares one rate-limit and failed-login IP.
+6. **Client IP:** set `TRUSTED_PROXIES=::1,127.0.0.1` and `CLIENT_IP_HEADER=CF-Connecting-IP`. Without them, every visitor shares one rate-limit and failed-login IP. Checked in December 2026 with `LOG_LEVEL=debug` (see [Client IP Behind a Proxy](#client-ip-behind-a-proxy)):
+   - Requests reach the app from a proxy on localhost (`::1`), after Cloudflare and Render's internal network.
+   - Render keeps a client-sent `X-Forwarded-For` value at the left of the list, so that header can be forged.
+   - Cloudflare sets `CF-Connecting-IP` to the visitor's address and refuses requests that send it themselves.
+   - Render's health checks connect directly from a `10.x` address and are counted as that address.
 
 ### Limits of the free tier
 
