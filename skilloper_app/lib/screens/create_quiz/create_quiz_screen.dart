@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import '../../constants/limits.dart';
 import '../../models/collection.dart';
@@ -167,16 +169,26 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
         );
         return;
       }
+      final previousId = _draft.generationId;
       setState(() {
         _draft.setGeneratedQuestions(generation.draftQuestions);
         _draft.generationId = generation.id;
         _currentStep = _steps.indexOf(WizardStep.questions);
       });
       _showGenerationNotices(generation);
+      if (previousId != null) unawaited(_discardGeneration(previousId));
     } on Exception catch (e) {
       if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
     } finally {
       if (mounted) setState(() => _isGenerating = false);
+    }
+  }
+
+  Future<void> _discardGeneration(int id) async {
+    try {
+      await _apiService.discardGeneration(id);
+    } on Exception {
+      // Left over, it is offered again on the next Generate.
     }
   }
 
@@ -482,12 +494,22 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _showExitConfirmation();
+      },
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditMode ? 'Edit Quiz' : 'Create Quiz'),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: _showExitConfirmation,
+          onPressed: () => Navigator.maybePop(context),
         ),
       ),
       body: Column(
@@ -1096,11 +1118,19 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     );
   }
 
+  bool get _hasUnsavedWork =>
+      _draft.title.isNotEmpty ||
+      _draft.questions.isNotEmpty ||
+      _studyNotesController.text.trim().isNotEmpty;
+
   void _showExitConfirmation() {
-    if (_draft.title.isEmpty &&
-        _draft.questions.isEmpty &&
-        _studyNotesController.text.trim().isEmpty) {
+    if (!_hasUnsavedWork) {
       Navigator.pop(context);
+      return;
+    }
+    final generationId = _isEditMode ? null : _draft.generationId;
+    if (generationId != null) {
+      _showLeaveGenerationDialog(generationId);
       return;
     }
 
@@ -1123,6 +1153,42 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
             },
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showLeaveGenerationDialog(int generationId) {
+    final screenNavigator = Navigator.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Leave generated quiz?'),
+        content: const Text(
+          'Keep the generated questions to resume later, or discard them? '
+          'Edits made here are not kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              unawaited(_discardGeneration(generationId));
+              screenNavigator.pop();
+            },
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Discard'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              screenNavigator.pop();
+            },
+            child: const Text('Keep for later'),
           ),
         ],
       ),

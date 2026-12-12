@@ -19,7 +19,7 @@ class AddQuizScreen extends StatefulWidget {
   State<AddQuizScreen> createState() => _AddQuizScreenState();
 }
 
-enum _ResumeChoice { resume, discard, startNew }
+enum _ResumeChoice { resume, discard }
 
 class _AddQuizScreenState extends State<AddQuizScreen> {
   final ApiService _apiService = ApiService();
@@ -168,17 +168,13 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
         content: Text(
           'You have ${resumable!.draftQuestions.length} generated questions from '
           '${formatRelativeDate(resumable.createdAt)} that were never saved. '
-          'Resume reviewing them, or discard them?',
+          'Resume reviewing them, or discard them and start a new one?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, _ResumeChoice.discard),
             style: TextButton.styleFrom(foregroundColor: AppColors.error),
             child: const Text('Discard'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, _ResumeChoice.startNew),
-            child: const Text('Start new'),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, _ResumeChoice.resume),
@@ -203,8 +199,6 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
             showErrorSnackBar(context, formatErrorMessage(e.toString()));
           }
         }
-      case _ResumeChoice.startNew:
-        _open(const CreateQuizScreen(generate: true));
     }
   }
 }
