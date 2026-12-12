@@ -200,11 +200,13 @@ It only releases from a clean `main` that matches `origin/main`. The notes group
 
 **Rollback:** in Actions, run the Release workflow by hand with an earlier version, for example `v0.1.0`. It deploys that version's image without building anything.
 
+**Render's image setting stays `:latest`.** The deploy hook picks the version for that one deploy only; every other deploy (Manual Deploy, saving environment variables) uses the image URL in the service's Settings. With a fixed version there, saving an environment variable would roll the site back to it. `latest` only moves when a Release is published, so it always means the newest release. To keep a rollback through such deploys, set the image URL to that version until a fix is released, then back to `latest`.
+
 ### One-time setup
 
 1. **Neon:** create a project in AWS Europe Central 1 (Frankfurt). Copy the connection string with connection pooling **off** (the host without `-pooler`).
 2. **First image:** run `make release VERSION=v0.1.0 NOTES='...'`. The deploy step only warns, because Render isn't set up yet. In GitHub, open the `skilloper` package's settings and change its visibility to **Public** so Render can pull it.
-3. **Render:** New → Web Service → Existing Image → `ghcr.io/irvingmg/skilloper:v0.1.0` (a fixed version, so a restart never switches it; each deploy sets the version), region Frankfurt, instance type Free, health check path `/api/v1/health`, with these environment variables:
+3. **Render:** New → Web Service → Existing Image → `ghcr.io/irvingmg/skilloper:latest`, region Frankfurt, instance type Free, health check path `/api/v1/health`, with these environment variables:
 
    | Variable | Value |
    |----------|-------|
