@@ -63,6 +63,37 @@ class QuizListItem extends StatelessWidget {
     );
   }
 
+  Widget _buildMetadata(bool isNarrowScreen) {
+    final iconSize = isNarrowScreen ? AppIconSizes.xs : AppIconSizes.sm;
+    final textStyle = TextStyle(
+      fontSize: isNarrowScreen ? 12 : 13,
+      color: AppColors.textTertiary,
+    );
+
+    Widget item(IconData icon, String text, {FontWeight? weight}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: iconSize, color: AppColors.textDisabled),
+        const SizedBox(width: AppSpacing.xs),
+        Text(text, style: textStyle.copyWith(fontWeight: weight)),
+      ],
+    );
+
+    return Wrap(
+      spacing: isNarrowScreen ? AppSpacing.md : AppSpacing.lg,
+      runSpacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        item(
+          Icons.quiz_outlined,
+          '${quiz.questionCount} questions',
+          weight: FontWeight.w500,
+        ),
+        item(Icons.schedule, formatRelativeDate(quiz.createdAt)),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -111,25 +142,7 @@ class QuizListItem extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            if (quiz.isTried)
-                              _RecentScores(
-                                scores: quiz.recentScores,
-                                onTap: isSelectionMode ? null : onHistoryTap,
-                              )
-                            else
-                              const Flexible(
-                                child: Text(
-                                  'Not tried yet',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.textDisabled,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: AppSpacing.sm),
                             Container(
                               padding: EdgeInsets.symmetric(
                                 horizontal: isNarrowScreen ? 6 : 8,
@@ -165,85 +178,34 @@ class QuizListItem extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.sm),
                         ],
-                        if (isNarrowScreen) ...[
+                        if (isNarrowScreen)
                           const SizedBox(height: AppSpacing.xs),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.quiz_outlined,
-                                size: AppIconSizes.xs,
-                                color: AppColors.textDisabled,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Flexible(
-                                child: Text(
-                                  '${quiz.questionCount} questions',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textTertiary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
+                        _buildMetadata(isNarrowScreen),
+                        const SizedBox(height: AppSpacing.sm),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child:
+                                  _buildCollectionBadges(isNarrowScreen) ??
+                                  const SizedBox.shrink(),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            if (quiz.isTried)
+                              _RecentScores(
+                                scores: quiz.recentScores,
+                                onTap: isSelectionMode ? null : onHistoryTap,
+                              )
+                            else
+                              const Text(
+                                'Not tried yet',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textDisabled,
                                 ),
                               ),
-                              const SizedBox(width: AppSpacing.md),
-                              const Icon(
-                                Icons.schedule,
-                                size: AppIconSizes.xs,
-                                color: AppColors.textDisabled,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Flexible(
-                                child: Text(
-                                  formatRelativeDate(quiz.createdAt),
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textTertiary,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ] else ...[
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.quiz_outlined,
-                                size: AppIconSizes.sm,
-                                color: AppColors.textDisabled,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                '${quiz.questionCount} questions',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.textTertiary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.lg),
-                              const Icon(
-                                Icons.schedule,
-                                size: AppIconSizes.sm,
-                                color: AppColors.textDisabled,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                formatRelativeDate(quiz.createdAt),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.textTertiary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        // Collection badges (shows full path: ancestors + current)
-                        if (quiz.collectionPath.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          _buildCollectionBadges(isNarrowScreen)!,
-                        ],
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -320,7 +282,8 @@ class QuizListItem extends StatelessWidget {
 }
 
 class _RecentScores extends StatelessWidget {
-  static const double _barHeight = 16;
+  static const double _barHeight = 12;
+  static const double _barWidth = 3;
 
   final List<int> scores;
   final VoidCallback? onTap;
@@ -336,36 +299,46 @@ class _RecentScores extends StatelessWidget {
           'Recent scores: ${scores.map((score) => '$score%').join(', ')}. '
           'Show history',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.xsAll,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final score in scores)
-                Container(
-                  width: 4,
-                  height: _barHeight * score.clamp(10, 100) / 100,
-                  margin: const EdgeInsets.only(right: 2),
-                  decoration: BoxDecoration(
-                    color: ScoreBand.of(score).color,
-                    borderRadius: BorderRadius.circular(1),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.xsAll,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final score in scores) ...[
+                  Container(
+                    width: _barWidth,
+                    height: _barHeight,
+                    alignment: Alignment.bottomCenter,
+                    decoration: BoxDecoration(
+                      color: AppColors.textDisabled.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(_barWidth / 2),
+                    ),
+                    child: Container(
+                      height: _barHeight * score.clamp(15, 100) / 100,
+                      decoration: BoxDecoration(
+                        color: ScoreBand.of(score).color,
+                        borderRadius: BorderRadius.circular(_barWidth / 2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
+                const SizedBox(width: AppSpacing.xs),
+                Text(
+                  '$latest%',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: ScoreBand.of(latest).color,
                   ),
                 ),
-              const SizedBox(width: 2),
-              Text(
-                '$latest%',
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1,
-                  fontWeight: FontWeight.w600,
-                  color: ScoreBand.of(latest).color,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
