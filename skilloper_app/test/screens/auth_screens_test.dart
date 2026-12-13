@@ -76,6 +76,17 @@ void main() {
       expect(posts, isEmpty);
     });
 
+    testWidgets('an empty password is refused', (tester) async {
+      final posts = await _withServer(() async {
+        await _showLogin(tester, () {});
+        await tester.enterText(_field('Username'), 'someone');
+        await tester.tap(find.widgetWithText(FilledButton, 'Sign In'));
+        await tester.pumpAndSettle();
+      });
+      expect(find.text('Please enter your password'), findsOneWidget);
+      expect(posts, isEmpty);
+    });
+
     testWidgets('Enter on the password signs in', (tester) async {
       var signedIn = false;
       final posts = await _withServer(() async {

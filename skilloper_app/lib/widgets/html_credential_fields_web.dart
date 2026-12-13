@@ -47,7 +47,7 @@ String _svg(String path) =>
     '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="$path"/></svg>';
 
 const _css = '''
-.sk-login { position: relative; display: flex; flex-direction: column; gap: 16px; margin: 0; width: 100%; height: 100%;
+.sk-credentials { position: relative; display: flex; flex-direction: column; gap: 16px; margin: 0; width: 100%; height: 100%;
   font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; }
 .sk-field { position: relative; display: block; height: 56px; -webkit-tap-highlight-color: transparent; }
 .sk-field input { box-sizing: border-box; width: 100%; height: 56px; margin: 0;
@@ -132,7 +132,7 @@ String _credentialHtml(CredentialField field, {required bool last}) {
           'value="${_escape(field.value ?? '')}">',
     CredentialFieldType.username => _fieldHtml(
       id: name,
-      label: field.label ?? 'Username',
+      label: 'Username',
       icon: _personIcon,
       attributes: '$_usernameAttributes maxlength="30" $enterKey',
     ),
@@ -188,7 +188,7 @@ class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
 
   web.HTMLFormElement _buildForm() {
     final form = web.document.createElement('form') as web.HTMLFormElement
-      ..className = 'sk-login'
+      ..className = 'sk-credentials'
       ..method = 'post'
       ..action = '#'
       ..noValidate = true;
@@ -198,10 +198,9 @@ class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
         .join()
         .toJS;
 
-    for (final field in _visibleFields) {
-      final element =
-          form.querySelector('[name="${_name(field.type)}"]')!
-              as web.HTMLInputElement;
+    final elements = form.querySelectorAll('input:not(.sk-hidden)');
+    for (final (index, field) in _visibleFields.indexed) {
+      final element = elements.item(index)! as web.HTMLInputElement;
       final controller = field.controller!;
       _inputs[element] = controller;
       element.value = controller.text;
