@@ -1098,6 +1098,7 @@ class HomeScreenState extends State<HomeScreen>
                         onEdit: () => _editQuiz(quiz),
                         onDelete: () => _deleteQuiz(quiz),
                         onMoveToCollection: () => _moveQuizToCollection(quiz),
+                        showPlayedDate: _sortBy != 'date_desc',
                         isSelectionMode: _isSelectionMode,
                         isSelected: _selectedQuizIds.contains(quiz.id),
                         onToggleSelection: () => _toggleQuizSelection(quiz.id),

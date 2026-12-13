@@ -13,6 +13,7 @@ class QuizListItem extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onMoveToCollection;
+  final bool showPlayedDate;
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback? onToggleSelection;
@@ -25,6 +26,7 @@ class QuizListItem extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onMoveToCollection,
+    this.showPlayedDate = false,
     this.isSelectionMode = false,
     this.isSelected = false,
     this.onToggleSelection,
@@ -89,7 +91,16 @@ class QuizListItem extends StatelessWidget {
           '${quiz.questionCount} questions',
           weight: FontWeight.w500,
         ),
-        item(Icons.schedule, formatRelativeDate(quiz.createdAt)),
+        if (showPlayedDate && quiz.lastPlayedAt != null)
+          item(
+            Icons.history,
+            'Played ${formatRelativeDateInSentence(quiz.lastPlayedAt!)}',
+          )
+        else
+          item(
+            Icons.schedule,
+            'Added ${formatRelativeDateInSentence(quiz.createdAt)}',
+          ),
       ],
     );
   }

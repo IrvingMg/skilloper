@@ -61,12 +61,10 @@ const kLastScoreFilterOptions = [
 
 /// Sort options for quizzes (home screen)
 const kQuizSortOptions = [
-  SortOption(value: 'date_desc', label: 'Newest first'),
-  SortOption(value: 'date_asc', label: 'Oldest first'),
-  SortOption(value: 'title_asc', label: 'Title A-Z'),
-  SortOption(value: 'title_desc', label: 'Title Z-A'),
+  SortOption(value: 'date_desc', label: 'Recently added'),
   SortOption(value: 'played_desc', label: 'Recently played'),
-  SortOption(value: 'score_asc', label: 'Lowest score first'),
+  SortOption(value: 'score_asc', label: 'Lowest score'),
+  SortOption(value: 'title_asc', label: 'Title A-Z'),
 ];
 
 /// Sort options for attempts (history screen)

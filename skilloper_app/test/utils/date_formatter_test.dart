@@ -2,6 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:skilloper_app/utils/date_formatter.dart';
 
 void main() {
+  group('formatRelativeDateInSentence', () {
+    test('lowercases today and yesterday only', () {
+      final now = DateTime.now();
+      expect(formatRelativeDateInSentence(now), 'today');
+      expect(
+        formatRelativeDateInSentence(now.subtract(const Duration(days: 1))),
+        'yesterday',
+      );
+      expect(
+        formatRelativeDateInSentence(now.subtract(const Duration(days: 3))),
+        '3 days ago',
+      );
+      expect(formatRelativeDateInSentence(DateTime(2020, 1, 15)), 'Jan 15');
+    });
+  });
+
   group('formatRelativeDate', () {
     test('returns Today for current time', () {
       final now = DateTime.now();

@@ -75,17 +75,26 @@ Home also gains a **Last score** filter and two sorts, so the user can find what
 
 ### App
 
-- `QuizListItem` shows the strip and number next to the mode chip, or "Not tried yet". It has to read on narrow screens (< 360 px).
+- `QuizListItem` shows the strip and number in the bottom-right corner, under the mode chip and on the row of the Collection badges, or "Not tried yet". The strip has no background, so it reads as data rather than a tag. It has to read on narrow screens (< 360 px).
 - Tapping the strip opens History with a `quiz_id` filter, shown as a removable chip with the quiz title. Tapping elsewhere on the item still starts the quiz.
 - Home's filter becomes one menu with two sections, Mode (Practice, Exam) and Last score. The button shows when either is active. Clear filters resets both.
-- Home's sort menu adds "Recently played" and "Lowest score first".
+- Home's sort menu is "Recently added" (default), "Recently played", "Lowest score" and "Title A-Z". See [Card date and sorts](#card-date-and-sorts).
 - Home refreshes its list when returning from a quiz.
 - Leaving a practice quiz early calls `abandonAttempt`, as exam mode does.
+
+### Card date and sorts
+
+The date on the card is the one the list is sorted by, so the order always makes sense:
+
+- "Recently added" (the default): every card shows "Added 3 days ago" with a clock icon.
+- "Recently played", "Lowest score" and "Title A-Z": a played quiz shows "Played yesterday" with a history icon. A Not tried quiz shows "Added …"; in the played sorts it goes last, newest first, which that date explains.
+- The relative date is lowercase after the word ("Played today", "Added Jan 15"), without a time.
+- "Oldest first" and "Title Z-A" are dropped from Home to keep the menu short. The API keeps `date_asc` and `title_desc`. History's sorts are unchanged.
 
 ## Testing Decisions
 
 - API: summaries return `recent_scores` (order, cap at 5, completed only) and `last_played_at`; the `last_score` filter at each band edge (59, 60, 79, 80) and for a quiz with only abandoned Attempts; both new sorts with Not tried last; pagination with a filter; `GET /attempts?quiz_id=`; ownership is unchanged.
-- App: `QuizListItem` with 0, 1 and 5+ scores and on a narrow width; the shared band helper; the filter menu combining Mode and Last score; practice exit abandons the Attempt.
+- App: `QuizListItem` with 0, 1 and 5+ scores and on a narrow width, showing "Added" by default, "Played" in a played sort and "Added" for a Not tried quiz in a played sort; the shared band helper; the filter menu combining Mode and Last score; practice exit abandons the Attempt.
 
 ## Out of Scope
 

@@ -22,6 +22,12 @@ String formatRelativeDate(DateTime date) {
   }
 }
 
+/// [formatRelativeDate] for use after a word, as in "Played yesterday".
+String formatRelativeDateInSentence(DateTime date) {
+  final text = formatRelativeDate(date);
+  return text == 'Today' || text == 'Yesterday' ? text.toLowerCase() : text;
+}
+
 /// Format date as full date with time (e.g., "15/3/2024 at 14:30")
 /// Used for displaying detailed timestamps
 String formatFullDate(DateTime date) {

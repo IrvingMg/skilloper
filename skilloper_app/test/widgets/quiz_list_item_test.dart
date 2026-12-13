@@ -7,12 +7,14 @@ QuizSummary quizWith(List<int> scores) => QuizSummary.fromJson({
   'id': 1,
   'title': 'A rather long quiz title about Go concurrency patterns',
   'type': 'practice',
-  'created_at': '2026-01-01T00:00:00Z',
+  'created_at': DateTime(2020, 1, 1, 12).toUtc().toIso8601String(),
   'question_count': 10,
   'collection_id': 3,
   'collection_name': 'Backend',
   'recent_scores': scores,
-  'last_played_at': scores.isEmpty ? null : '2026-01-02T00:00:00Z',
+  'last_played_at': scores.isEmpty
+      ? null
+      : DateTime(2020, 1, 2, 12).toUtc().toIso8601String(),
 });
 
 Future<void> pumpItem(
@@ -21,6 +23,7 @@ Future<void> pumpItem(
   double width = 600,
   VoidCallback? onTap,
   VoidCallback? onHistoryTap,
+  bool showPlayedDate = false,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -35,6 +38,7 @@ Future<void> pumpItem(
               onEdit: () {},
               onDelete: () {},
               onMoveToCollection: () {},
+              showPlayedDate: showPlayedDate,
             ),
           ),
         ),
@@ -75,10 +79,41 @@ void main() {
     );
   });
 
+  testWidgets('shows when the quiz was added by default', (tester) async {
+    await pumpItem(tester, quizWith([72]));
+
+    expect(find.text('Added Jan 1'), findsOneWidget);
+    expect(find.textContaining('Played'), findsNothing);
+  });
+
+  testWidgets('shows when the quiz was last played in a played sort', (
+    tester,
+  ) async {
+    await pumpItem(tester, quizWith([72]), showPlayedDate: true);
+
+    expect(find.text('Played Jan 2'), findsOneWidget);
+    expect(find.textContaining('Added'), findsNothing);
+  });
+
+  testWidgets(
+    'a quiz never finished shows when it was added in a played sort',
+    (tester) async {
+      await pumpItem(tester, quizWith([]), showPlayedDate: true);
+
+      expect(find.text('Added Jan 1'), findsOneWidget);
+    },
+  );
+
   testWidgets('fits a narrow screen', (tester) async {
-    await pumpItem(tester, quizWith([20, 45, 60, 79, 100]), width: 320);
+    await pumpItem(
+      tester,
+      quizWith([20, 45, 60, 79, 100]),
+      width: 320,
+      showPlayedDate: true,
+    );
     expect(tester.takeException(), isNull);
     expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Played Jan 2'), findsOneWidget);
 
     await pumpItem(tester, quizWith([]), width: 320);
     expect(tester.takeException(), isNull);
