@@ -48,18 +48,22 @@ The company whose LLM runs every **Generation** on this server and which receive
 _Avoid_: Vendor, backend, AI service
 
 **Quota**:
-How many **Questions** a user may ask **Generations** for in a rolling 24 hours. A **Generation** counts unless it failed without a reply from the **Provider**.
+How many **Questions** a user may ask **Generations** for in a rolling 24 hours, one number for the whole server set in **Server settings**; **Admins** have none. A **Generation** counts unless it failed without a reply from the **Provider**.
 _Avoid_: Credits, allowance, limit
 
 ### Accounts
 
 **Operator**:
-The person who runs a Skilloper server and has access to its host and configuration; they create the first **Admin** and are the only one who can reset a forgotten password.
+The person who runs a Skilloper server and has access to its host and configuration; they choose the **Provider**, keep the secrets and security limits, create the first **Admin** and are the only one who can reset a forgotten password. Changing what they control means restarting the server.
 _Avoid_: Owner, host, sysadmin
 
 **Admin**:
-A user who manages the other users of a server, setting their **Plan** and creating **Invites**. The first is created by the **Operator** when the server first starts; an existing user never becomes an Admin automatically.
+A user who also manages the server from inside the app: setting other users' **Plans**, creating **Invites** and changing **Server settings**. An Admin keeps every feature an ordinary user has. The first is created by the **Operator** when the server first starts; an existing user never becomes an Admin automatically.
 _Avoid_: Superuser, root, operator
+
+**Server settings**:
+The choices an **Admin** can change while the server runs, which apply to every user: the **Provider**'s model, the **Quota**, how large a **Generation** may be, and how people sign up. Everything else is the **Operator**'s configuration.
+_Avoid_: Config, configuration, preferences, admin settings
 
 **Plan**:
 The tier a user is on, either Free or **Premium**, deciding which features they may use.
