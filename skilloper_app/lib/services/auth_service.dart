@@ -42,6 +42,12 @@ class User {
 
   /// The server names a Provider only to Premium users while generation is on.
   bool get generationAvailable => generationProvider != null;
+
+  /// Why generation is shown disabled, or null when the user may generate.
+  String? get generationBlockedNote {
+    if (generationAvailable) return null;
+    return isPremium ? 'Not available right now' : 'Premium feature';
+  }
 }
 
 class AuthException implements Exception {

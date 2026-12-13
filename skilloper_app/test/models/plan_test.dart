@@ -34,4 +34,17 @@ void main() {
     );
     expect(User.fromJson(userJson('free')).generationAvailable, isFalse);
   });
+
+  test('says why generation is blocked', () {
+    final on = {...userJson('premium'), 'generation_provider': 'Anthropic'};
+    expect(User.fromJson(on).generationBlockedNote, isNull);
+    expect(
+      User.fromJson(userJson('premium')).generationBlockedNote,
+      'Not available right now',
+    );
+    expect(
+      User.fromJson(userJson('free')).generationBlockedNote,
+      'Premium feature',
+    );
+  });
 }

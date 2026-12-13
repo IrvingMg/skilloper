@@ -57,17 +57,15 @@ class _AddQuizScreenState extends State<AddQuizScreen> {
         color: AppColors.info,
         onTap: () => _open(const ImportScreen()),
       ),
-      // Free users see it as a Premium feature; Premium users don't see it while generation is off.
-      if (!(_user?.isPremium ?? false) || _user!.generationAvailable)
-        _OptionCard(
-          icon: Icons.auto_awesome,
-          title: 'Generate',
-          description:
-              'Paste your study notes and AI writes the questions for you',
-          color: AppColors.success,
-          onTap: (_user?.generationAvailable ?? false) ? _startGenerate : null,
-          disabledNote: 'Premium feature',
-        ),
+      _OptionCard(
+        icon: Icons.auto_awesome,
+        title: 'Generate',
+        description:
+            'Paste your study notes and AI writes the questions for you',
+        color: AppColors.success,
+        onTap: (_user?.generationAvailable ?? false) ? _startGenerate : null,
+        disabledNote: _user?.generationBlockedNote ?? 'Premium feature',
+      ),
     ];
   }
 

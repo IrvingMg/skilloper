@@ -18,7 +18,7 @@ All quiz creation is unified: building, importing and generating all produce a *
 
 ~~**Study Notes** are stored with the quiz, so later the user can **generate more** questions or **regenerate** a single question from the quiz's edit view.~~ Replaced by [Study Notes are not stored](study-notes-are-not-stored.md): notes are never stored, and the user gives them again (once per editing session) to generate more or regenerate, on any Draft. While answering, users give questions a **Rating** (thumbs up or down, with an optional reason on a thumbs down). A thumbs down marks a question to fix and feeds the regeneration reason. A thumbs up marks a question as a good example for future generations.
 
-Admins decide who can generate and can see all users on an Admin → Users screen. A daily quota and a global switch keep costs under control.
+Admins decide who can generate (by setting each user's Plan, see [Abuse and cost protection](abuse-and-cost-protection.md)) and can see all users on an Admin → Users screen. A daily quota and a global switch keep costs under control.
 
 ## User Stories
 
@@ -33,12 +33,12 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 7. As a user, I want to pick an optional collection in the Details step, so that a new quiz lands where it belongs without moving it afterwards. See [New Quiz details and collection picker](new-quiz-details-and-collection-picker.md) for the picker and Import opening on Details.
 8. As a user, I want leaving the wizard with unsaved changes to ask me for confirmation, so that I don't lose a Draft by accident.
 9. As a user, I want saving the wizard to be the only thing that creates the quiz, so that nothing appears in my list until I accept it.
-10. As a user who prefers the manual approach, I want the copy-paste prompt on the import help screen to keep working, so that I can still use any LLM chat, even without generation access.
+10. As a user who prefers the manual approach, I want the copy-paste prompt on the import help screen to keep working, so that I can still use any LLM chat, even without Premium.
 
 ### Generating a new quiz
 
-11. As a user with generation access, I want a "Generate" option on the "Add quiz" screen, so that I can create a quiz from my Study Notes.
-12. As a user without generation access, I want the Generate option hidden, so that I'm not offered something I can't use.
+11. As a Premium user, I want a "Generate" option on the "Add quiz" screen, so that I can create a quiz from my Study Notes.
+12. As a user who can't generate, I want the Generate option shown disabled with the reason, so that I know it exists and why I can't use it (it was hidden at first; see [Abuse and cost protection](abuse-and-cost-protection.md)).
 13. As a user generating a quiz, I want to fill in Details (title, description, type, max options, collection) first, as in the other paths, so that the flow is familiar.
 14. As a user, I want a Study Notes step where I can paste text, so that I can generate from notes I have open elsewhere.
 15. As a user, I want to upload a `.md` or `.txt` file as my Study Notes, so that I don't have to copy large files by hand.
@@ -88,8 +88,8 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 
 ### Access, quota and admin
 
-53. As an admin, I want an Admin → Users screen listing all users and whether each can generate, so that I can manage access without curl.
-54. As an admin, I want to turn generation access on or off per user with a switch, so that I control who uses the paid feature.
+53. As an admin, I want an Admin → Users screen listing all users and each one's Plan, so that I can manage access without curl.
+54. As an admin, I want to set each user's Plan (Free or Premium), so that I control who uses the paid feature.
 55. As an admin, I want unlimited generation without needing the per-user switch, so that I can always test and use the feature.
 56. As a non-admin, I want the Admin → Users screen hidden and its endpoints refused, so that access management stays with admins.
 57. As a user with access, I want a daily quota on questions generated, and to see how many I have left before I generate (and when more become available once it runs out), so that I can plan around the limit.
@@ -114,7 +114,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 - The import endpoint's `title` / `description` / `type` / `max_options` query parameters, which are checked but never applied, are removed.
 - The wizard gets a way to start from a pre-filled Draft (without an `id`) and an optional starting step.
 - Details gains an optional collection picker for all paths. Create accepts a collection ID.
-- The Add Quiz screen offers Build, Import and (if `can_generate`) Generate.
+- The Add Quiz screen offers Build, Import and Generate, which is disabled with the reason when the user can't generate.
 
 ### Quiz generator module (provider boundary)
 
@@ -132,7 +132,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 - Anthropic is called through the official Go SDK (`anthropic-sdk-go`), streaming the request and reading the final message, with `output_config.format` for the schema and effort fixed at `medium`. The SDK takes no credential or base URL from the environment; only `GENERATION_API_KEY` is used.
 - Anthropic requests turn on the server-side refusal fallback (`fallbacks: "default"`). A reply that still ends in a refusal fails the Generation with the generic provider error, as an OpenAI refusal does.
 - Each Generation stores its provider and the model that answered (with a fallback, that is the fallback model). Generations created before this change are given provider `openai` and an empty model.
-- `GET /users/me` returns `generation_provider` (the Provider's display name, for example `Anthropic`) next to `can_generate`, when the user may generate and generation is enabled. The Study Notes step names it in its privacy notice.
+- `GET /users/me` and the `user` in the `POST /sessions` response return `generation_provider` (the Provider's display name, for example `Anthropic`) when the user is Premium and generation is enabled. The Study Notes step names it in its privacy notice.
 
 ### Generation (ADR 0002)
 
@@ -148,14 +148,14 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 - Before measuring and sending, the server strips Markdown image syntax and base64 data URIs from Study Notes and records that it did.
 - Rules checked when a Generation is created:
   - generation is enabled globally
-  - the user is an admin or has `can_generate`
+  - the user is Premium (admins always are)
   - the user has no other pending Generation
   - Study Notes are within the byte limit (default 100 KB)
   - question count ≤ 30
-  - the daily quota is not exceeded: the sum of requested questions over the user's counted Generations in the last 24 hours (default 100; admins unlimited) — see [Abuse and cost protection](abuse-and-cost-protection.md) for which failed Generations count and `plan` replacing `can_generate`
+  - the daily quota is not exceeded: the sum of requested questions over the user's counted Generations in the last 24 hours (default 100; admins unlimited) — see [Abuse and cost protection](abuse-and-cost-protection.md) for which failed Generations count
   - ~~for `more` / `regenerate`, the user owns the quiz and the quiz has Study Notes~~ (removed by [Study Notes are not stored](study-notes-are-not-stored.md))
 - At startup, pending Generations become failed ("interrupted, try again"). Generations older than 7 days are deleted (on startup and/or when new Generations are created).
-- Failures and refusals use the existing `AppError` codes pattern (for example generation disabled, no access, already pending, quota exceeded, notes too large, no Study Notes).
+- Failures and refusals use the existing `AppError` codes pattern (for example generation disabled, Premium required, already pending, quota exceeded, notes too large, no Study Notes).
 
 ### Quiz changes
 
@@ -172,11 +172,11 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 
 ### Users and admin
 
-- User gains `can_generate` (boolean, default false).
-- `GET /users/me` returns `can_generate` (true for admins).
-- `GET /users` (admin only) lists users with ID, username, admin flag and `can_generate`.
-- `PATCH /users/:id` (admin only) accepts `{can_generate}`.
-- The Flutter app gets an admin-only Admin → Users screen: a list with a switch per user.
+- ~~User gains `can_generate` (boolean, default false).~~ Replaced by `plan` (`free` | `premium`, default `free`; admins always Premium) in [Abuse and cost protection](abuse-and-cost-protection.md).
+- `GET /users/me` returns ~~`can_generate` (true for admins)~~ the effective `plan`.
+- `GET /users` (admin only) lists users with ID, username, admin flag and ~~`can_generate`~~ `plan`.
+- `PATCH /users/:id` (admin only) accepts ~~`{can_generate}`~~ `{plan}`.
+- The Flutter app gets an admin-only Admin → Users screen: a list with ~~a switch~~ a Plan control per user.
 
 ### Configuration
 
@@ -194,7 +194,7 @@ Each step is shippable on its own:
 
 1. Unified wizard: dry run, import into the wizard, collection picker.
 2. Ratings.
-3. Access: `can_generate` and the admin Users screen.
+3. Access: ~~`can_generate`~~ the Plan and the admin Users screen.
 4. Generation: new quiz first, then generate more and regenerate, then Resume.
 
 ## Testing Decisions
@@ -204,11 +204,11 @@ Each step is shippable on its own:
   - dry run (both import formats, validation errors, nothing saved)
   - create with `generation_id` (notes copied, ownership and status checks)
   - the Generation lifecycle: pending → completed or failed, dropped questions, failure when nothing is valid, image stripping
-  - every refusal rule: disabled, no access, already pending, quota (including failed ones not counting), size limits, missing Study Notes, not the owner
+  - every refusal rule: disabled, not Premium, already pending, quota (including failed ones not counting), size limits, missing Study Notes, not the owner
   - restart recovery and cleanup after 7 days
   - Rating set and clear, Ratings carried through `PUT`
   - admin `/users` endpoints and refusal for non-admins
-  - `can_generate` in `/users/me`
+  - the effective `plan` and `generation_provider` in `/users/me`
 
   The fake generator must be able to return valid, partly invalid and empty output, return errors, and block until released, so tests can observe the pending state.
 - **Seam B (existing): Flutter `DraftQuiz` / `DraftQuestion` model tests.** Cover loading a Draft from a dry-run or Generation response in create mode (no `id`), 0-based to 1-based answers, merging questions from "generate more" (marked new), replacing a question (marked replaced, Rating cleared), keeping Ratings through `toJson`, and clearing them on edit. Prior art: the existing Draft quiz model tests in the app's test folder.
@@ -225,7 +225,7 @@ Each step is shippable on its own:
 - Streaming questions as they're generated.
 - Fixing the existing issue that editing a quiz breaks any attempt on it that is still in progress (question IDs change on save). Generate more and regenerate inherit this but don't make it worse.
 - Quality dashboards or analytics based on Ratings.
-- Admin management beyond `can_generate` (roles, user deletion, and so on).
+- Admin management beyond the Plan (roles, user deletion, and so on).
 - Sharing quizzes between users. Ratings are a single value per question because quizzes are private.
 
 ## Further Notes

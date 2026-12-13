@@ -52,7 +52,7 @@ Ratings stay owner-only. Quizzes can't be shared yet.
 
 ### Generation preferences
 
-14. As a user who may generate, I want a "Generation preferences" row on my Profile, so that I can find my generation settings in one place.
+14. As a user, I want a "Generation preferences" row on my Profile, so that I can find my generation settings in one place. When I can't generate, the row is shown disabled with the reason ("Premium feature", or "Not available right now" while generation is off).
 15. As a user, I want to write instructions sent with every generation (for example "prefer scenario questions, keep explanations short"), so that I can state what I want directly.
 16. As a user, I want a "Learn from my ratings" switch, on by default, so that Ratings from my other quizzes shape new generations, including new quizzes.
 17. As a user, I want a read-only preview of exactly what my Ratings add to the prompt, so that nothing is sent without my knowing.
@@ -125,7 +125,7 @@ The generation prompt (`internal/generator/prompt.md`) explains the new sections
 - **Rating bar** (play, results): the reasons dialog becomes multi-select chips with help text, plus the note.
 - **Questions step**: every question card shows outlined 👍/👎 buttons, filled once rated, which replace today's rated-only icon. Tapping 👎 opens the reasons dialog. Tapping a filled button removes the Rating. A "Needs fixing (N)" filter chip appears above the list when N > 0.
 - **Regenerate dialog**: pre-fills the reason as "Unclear question, Weak explanation: {note}".
-- **Profile → Generation preferences** (shown when the user may generate):
+- **Profile → Generation preferences** (always shown; disabled with a lock and the reason when the user can't generate):
   - the instructions field with a character counter
   - the "Learn from my ratings" switch
   - the preview, shown when the switch is on

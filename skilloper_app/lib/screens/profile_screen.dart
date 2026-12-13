@@ -103,26 +103,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     color: AppColors.outline.withValues(alpha: 0.2),
                   ),
                 ],
-                if (user?.generationAvailable ?? false) ...[
-                  _buildOptionTile(
-                    icon: Icons.auto_awesome_outlined,
-                    title: 'Generation preferences',
-                    subtitle: 'Your instructions and what your ratings teach',
-                    onTap: _isLoading
-                        ? null
-                        : () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const GenerationPreferencesScreen(),
-                            ),
+                _buildOptionTile(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Generation preferences',
+                  subtitle: 'Your instructions and what your ratings teach',
+                  blockedNote: user?.generationBlockedNote,
+                  onTap: _isLoading
+                      ? null
+                      : () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => const GenerationPreferencesScreen(),
                           ),
-                  ),
-                  Divider(
-                    height: 1,
-                    color: AppColors.outline.withValues(alpha: 0.2),
-                  ),
-                ],
+                        ),
+                ),
+                Divider(
+                  height: 1,
+                  color: AppColors.outline.withValues(alpha: 0.2),
+                ),
                 _buildOptionTile(
                   icon: Icons.lock_outline,
                   title: 'Change Password',
@@ -188,19 +186,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Color? iconColor,
     Color? textColor,
     VoidCallback? onTap,
+    String? blockedNote,
   }) {
+    final blocked = blockedNote != null;
     return ListTile(
+      enabled: !blocked,
       leading: Icon(icon, color: iconColor ?? AppColors.textSecondary),
       title: Text(
         title,
         style: TextStyle(
-          color: textColor ?? AppColors.textPrimary,
+          color: blocked
+              ? AppColors.textSecondary
+              : textColor ?? AppColors.textPrimary,
           fontWeight: FontWeight.w500,
         ),
       ),
-      subtitle: subtitle != null
+      subtitle: blocked || subtitle != null
           ? Text(
-              subtitle,
+              blockedNote ?? subtitle!,
               style: TextStyle(
                 color:
                     textColor?.withValues(alpha: 0.7) ??
@@ -210,10 +213,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             )
           : null,
       trailing: Icon(
-        Icons.chevron_right,
+        blocked ? Icons.lock_outline : Icons.chevron_right,
         color: textColor ?? AppColors.textSecondary,
       ),
-      onTap: onTap,
+      onTap: blocked ? null : onTap,
     );
   }
 

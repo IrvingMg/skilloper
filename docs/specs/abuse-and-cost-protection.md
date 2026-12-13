@@ -21,7 +21,7 @@ Generations are paid for by the operator, so every way a user can make the **Pro
 
 **Generation cost.** A Generation counts against the Quota unless it failed without any reply from the Provider. Each Generation's input is capped; when "generate more" or a regenerate would go over, fewer existing questions are sent. The output token limit scales with the number of questions asked for. Token use is recorded. A spending limit set with the Provider is the backstop for total cost. Creating a Generation locks the user, so parallel requests can't slip through. Quizzes hold at most 100 questions.
 
-**Premium.** Each user has a **Plan**, Free or **Premium**. Generation is the first Premium feature. Admins set each user's Plan and are always Premium themselves. Free users see Generate disabled with a short note.
+**Premium.** Each user has a **Plan**, Free or **Premium**. Generation is the first Premium feature. Admins set each user's Plan and are always Premium themselves. Free users see Generate disabled with a short note; Premium users see it disabled with "Not available right now" while generation is off.
 
 **Closed signup with Invites.** A single setting chooses whether signup needs an **Invite** (the default), is open to anyone, or is closed. Admins create Invites, each setting the new account's Plan. An Invite works once and expires after 48 hours.
 
@@ -45,7 +45,7 @@ Generations are paid for by the operator, so every way a user can make the **Pro
 
 10. As an admin, I want to set each user's Plan to Free or Premium on the Admin → Users screen, so that I control who can use features that cost money.
 11. As an admin, I want to always have every Premium feature whatever my stored Plan, so that I can always use and test them.
-12. As a Free user, I want to see the Generate option disabled with a short note that it's a Premium feature, so that I know it exists and why I can't use it.
+12. As a Free user, I want to see the Generate option disabled with a short note that it's a Premium feature, so that I know it exists and why I can't use it. The same applies to the Profile's Generation preferences row, and while generation is off every user sees both disabled with "Not available right now".
 13. As a Free user, I want generation requests refused by the server with a clear "Premium required" error, so that the restriction doesn't depend on the app hiding a button.
 14. As a Premium user, I want the same Quota as every other Premium user, so that the rules are simple.
 
@@ -109,9 +109,9 @@ Generations are paid for by the operator, so every way a user can make the **Pro
 ### Plan
 
 - User's `can_generate` is replaced by `plan` (`free` | `premium`, default `free`) everywhere: column, Go model, JSON, Dart model, docs.
-- Admins are always effectively Premium. `/users/me` and `GET /users` report the effective Plan, and `PATCH /users/:id` accepts `{plan}` and sets the stored one.
+- Admins are always effectively Premium. `/users/me`, the `user` in the `POST /sessions` response and `GET /users` report the effective Plan (the first two also name the Provider for Premium users while generation is on), and `PATCH /users/:id` accepts `{plan}` and sets the stored one.
 - Generation endpoints refuse non-Premium users with a "Premium required" error code, replacing the current "no access" one.
-- The Add Quiz screen shows Generate disabled with a "Premium feature" note for Free users, instead of hiding it. The Admin → Users switch becomes a Plan control.
+- The Add Quiz screen and the Profile's Generation preferences row are never hidden: they show disabled with a "Premium feature" note for Free users, or "Not available right now" for Premium users while generation is off. The Admin → Users switch becomes a Plan control.
 - Existing development databases aren't migrated: `can_generate` users start Free and are set to Premium by hand.
 
 ### Registration mode and Invites
