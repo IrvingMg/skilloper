@@ -390,6 +390,10 @@ func (s *QuizService) Update(id uint, req models.CreateQuizRequest, userID uint,
 			return apperrors.ErrUpdateQuizFailed
 		}
 
+		if err := tx.Model(&models.QuizAttempt{}).Where("quiz_id = ?", quiz.ID).Update("quiz_title", quiz.Title).Error; err != nil {
+			return apperrors.ErrUpdateQuizFailed
+		}
+
 		if err := tx.Preload("Questions").First(&quiz, id).Error; err != nil {
 			return apperrors.ErrFetchQuizFailed
 		}
