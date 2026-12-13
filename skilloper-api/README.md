@@ -79,7 +79,7 @@ The model, the Quota, the Generation size limits, the registration mode and how 
 
 | Setting | Default | Allowed |
 |---------|---------|---------|
-| Model | `claude-opus-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) | Any model the provider accepts for the key; checked on save |
+| Model | `claude-opus-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) | Any model the provider accepts for the key. On save it is looked up, then sent a tiny request with Generation's settings, which costs a few tokens |
 | Quota | 100 questions per user per 24 hours | 0 to 10,000; 0 lets only admins generate |
 | Max questions per Generation | 30 | 1 to 100 |
 | Max Study Notes size | 100 KB | 1 to 500 KB. Everything sent in one Generation is capped at this plus 50 KB; older existing questions are left out to stay under it |

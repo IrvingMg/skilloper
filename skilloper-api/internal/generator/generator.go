@@ -97,6 +97,13 @@ type QuizGenerator interface {
 //go:embed prompt.md
 var systemPrompt string
 
+// The model check sends a one-line trial with the Generation's settings; a reply cut off at
+// this cap still shows the model accepts them.
+const (
+	modelCheckMaxTokens = 16
+	modelCheckMessage   = "Reply with an empty list of questions."
+)
+
 const (
 	schemaType  = "type"
 	schemaArray = "array"

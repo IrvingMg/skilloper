@@ -65,12 +65,25 @@ type chatResponse struct {
 	} `json:"usage"`
 }
 
-// CheckModel looks the model up, which costs nothing and fails for a model the key can't use.
+// CheckModel looks the model up, then sends a tiny request with a Generation's settings, so a
+// model that exists but can't run a Generation is refused too. A reply cut off at the cap passes.
 func (o *OpenAI) CheckModel(ctx context.Context, model string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.baseURL+"/models/"+url.PathEscape(model), nil)
+	lookup, err := http.NewRequestWithContext(ctx, http.MethodGet, o.baseURL+"/models/"+url.PathEscape(model), nil)
 	if err != nil {
 		return err
 	}
+	if err := o.expectOK(lookup); err != nil {
+		return err
+	}
+	trial, err := o.chatRequest(ctx, model, modelCheckMessage, modelCheckMaxTokens)
+	if err != nil {
+		return err
+	}
+	return o.expectOK(trial)
+}
+
+// expectOK sends req and returns the Provider's reason when it isn't accepted.
+func (o *OpenAI) expectOK(req *http.Request) error {
 	req.Header.Set("Authorization", "Bearer "+o.apiKey)
 	res, err := o.client.Do(req)
 	if err != nil {
@@ -84,14 +97,15 @@ func (o *OpenAI) CheckModel(ctx context.Context, model string) error {
 	return errors.New(cmp.Or(errorMessage(string(detail)), fmt.Sprintf("status %d", res.StatusCode)))
 }
 
-func (o *OpenAI) Generate(ctx context.Context, model string, in Input) (*Result, error) {
+// chatRequest is a Generation's request; the model check sends the same with a tiny cap.
+func (o *OpenAI) chatRequest(ctx context.Context, model, message string, maxTokens int) (*http.Request, error) {
 	body, err := json.Marshal(map[string]any{
 		"model": model,
 		"messages": []chatMessage{
 			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: userMessage(in)},
+			{Role: "user", Content: message},
 		},
-		"max_completion_tokens": outputTokenLimit(in.Settings.QuestionCount, openAITokensPerQuestion, openAITokensMargin, openAIMaxTokens),
+		"max_completion_tokens": maxTokens,
 		"response_format": map[string]any{
 			schemaType: "json_schema",
 			"json_schema": map[string]any{
@@ -104,12 +118,20 @@ func (o *OpenAI) Generate(ctx context.Context, model string, in Input) (*Result,
 	if err != nil {
 		return nil, err
 	}
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.baseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return req, nil
+}
+
+func (o *OpenAI) Generate(ctx context.Context, model string, in Input) (*Result, error) {
+	req, err := o.chatRequest(ctx, model, userMessage(in),
+		outputTokenLimit(in.Settings.QuestionCount, openAITokensPerQuestion, openAITokensMargin, openAIMaxTokens))
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Set("Authorization", "Bearer "+o.apiKey)
 
 	res, err := o.client.Do(req)

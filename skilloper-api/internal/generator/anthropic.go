@@ -37,9 +37,32 @@ func NewAnthropic(apiKey string, opts ...AnthropicOption) *Anthropic {
 	return &Anthropic{client: anthropic.NewClient(reqOpts...)}
 }
 
-// CheckModel looks the model up, which costs nothing and fails for a model the key can't use.
+// messageParams is a Generation's request; the model check sends the same with a tiny cap.
+func messageParams(model, message string, maxTokens int) anthropic.BetaMessageNewParams {
+	return anthropic.BetaMessageNewParams{
+		Model:     model,
+		MaxTokens: int64(maxTokens),
+		System:    []anthropic.BetaTextBlockParam{{Text: systemPrompt}},
+		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(message))},
+		OutputConfig: anthropic.BetaOutputConfigParam{
+			Effort: anthropic.BetaOutputConfigEffortMedium,
+			Format: anthropic.BetaJSONOutputFormatParam{Schema: questionsSchema()},
+		},
+	}
+}
+
+// CheckModel looks the model up, then sends a tiny request with a Generation's settings, so a
+// model that exists but can't run a Generation is refused too. Server-side fallback is left
+// out, so the reply comes from this model.
 func (a *Anthropic) CheckModel(ctx context.Context, model string) error {
-	_, err := a.client.Models.Get(ctx, model, anthropic.ModelGetParams{})
+	if _, err := a.client.Models.Get(ctx, model, anthropic.ModelGetParams{}); err != nil {
+		return anthropicReason(err)
+	}
+	_, err := a.client.Beta.Messages.New(ctx, messageParams(model, modelCheckMessage, modelCheckMaxTokens))
+	return anthropicReason(err)
+}
+
+func anthropicReason(err error) error {
 	var apiErr *anthropic.Error
 	if errors.As(err, &apiErr) {
 		return errors.New(cmp.Or(errorMessage(apiErr.RawJSON()), fmt.Sprintf("status %d", apiErr.StatusCode)))
@@ -48,18 +71,11 @@ func (a *Anthropic) CheckModel(ctx context.Context, model string) error {
 }
 
 func (a *Anthropic) Generate(ctx context.Context, model string, in Input) (*Result, error) {
-	stream := a.client.Beta.Messages.NewStreaming(ctx, anthropic.BetaMessageNewParams{
-		Model:     model,
-		MaxTokens: int64(outputTokenLimit(in.Settings.QuestionCount, anthropicTokensPerQuestion, anthropicTokensMargin, anthropicMaxTokens)),
-		System:    []anthropic.BetaTextBlockParam{{Text: systemPrompt}},
-		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(userMessage(in)))},
-		OutputConfig: anthropic.BetaOutputConfigParam{
-			Effort: anthropic.BetaOutputConfigEffortMedium,
-			Format: anthropic.BetaJSONOutputFormatParam{Schema: questionsSchema()},
-		},
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
-	})
+	params := messageParams(model, userMessage(in),
+		outputTokenLimit(in.Settings.QuestionCount, anthropicTokensPerQuestion, anthropicTokensMargin, anthropicMaxTokens))
+	params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
+	params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
+	stream := a.client.Beta.Messages.NewStreaming(ctx, params)
 
 	message := anthropic.BetaMessage{}
 	// The reply counts as started once content arrives: an error before that, such as
