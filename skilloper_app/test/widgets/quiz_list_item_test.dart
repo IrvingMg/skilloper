@@ -48,7 +48,7 @@ void main() {
     await pumpItem(tester, quizWith([]));
 
     expect(find.text('Not tried yet'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('Last scores')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Recent scores')), findsNothing);
   });
 
   testWidgets('one completed Attempt shows one bar and its score', (
@@ -57,7 +57,7 @@ void main() {
     await pumpItem(tester, quizWith([72]));
 
     expect(find.text('72%'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp(r'Last scores: 72%\.')), findsOne);
+    expect(find.bySemanticsLabel(RegExp(r'Recent scores: 72%\.')), findsOne);
     expect(find.text('Not tried yet'), findsNothing);
   });
 
@@ -68,7 +68,9 @@ void main() {
 
     expect(find.text('85%'), findsOneWidget);
     expect(
-      find.bySemanticsLabel(RegExp(r'Last scores: 20%, 45%, 60%, 79%, 85%\.')),
+      find.bySemanticsLabel(
+        RegExp(r'Recent scores: 20%, 45%, 60%, 79%, 85%\.'),
+      ),
       findsOne,
     );
   });

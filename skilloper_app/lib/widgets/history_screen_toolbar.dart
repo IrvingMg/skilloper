@@ -26,7 +26,8 @@ class HistoryScreenToolbar extends StatelessWidget {
     this.onClearQuizFilter,
   });
 
-  static const double quizFilterRowHeight = AppSpacing.sm + 40;
+  static const double _quizChipHeight = 40;
+  static const double quizFilterRowHeight = AppSpacing.sm + _quizChipHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +55,7 @@ class HistoryScreenToolbar extends StatelessWidget {
           if (quizFilterTitle != null) ...[
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
-              height: 40,
+              height: _quizChipHeight,
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: InputChip(
@@ -64,7 +65,7 @@ class HistoryScreenToolbar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   onDeleted: onClearQuizFilter,
-                  deleteButtonTooltipMessage: 'Show all quizzes',
+                  deleteButtonTooltipMessage: 'Clear quiz filter',
                   visualDensity: VisualDensity.compact,
                 ),
               ),

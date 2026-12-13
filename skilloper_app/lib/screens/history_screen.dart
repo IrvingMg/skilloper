@@ -47,13 +47,12 @@ class HistoryScreenState extends State<HistoryScreen> {
   int? _quizId;
   String? _quizTitle;
 
-  /// Shows only the Attempts at one quiz, as opened from Home.
+  /// Shows only the Attempts at one quiz from the next load, as opened from Home.
   void filterByQuiz(int quizId, String title) {
     setState(() {
       _quizId = quizId;
       _quizTitle = title;
     });
-    _loadHistory(refresh: true);
   }
 
   void _clearQuizFilter() {

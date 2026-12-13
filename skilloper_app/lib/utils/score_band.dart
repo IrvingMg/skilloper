@@ -7,13 +7,16 @@ enum ScoreBand {
   medium(AppColors.achievement),
   high(AppColors.success);
 
+  static const int lowBelow = 60;
+  static const int highFrom = 80;
+
   final Color color;
 
   const ScoreBand(this.color);
 
   static ScoreBand of(int score) {
-    if (score >= 80) return high;
-    if (score >= 60) return medium;
+    if (score >= highFrom) return high;
+    if (score >= lowBelow) return medium;
     return low;
   }
 }

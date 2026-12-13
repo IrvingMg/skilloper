@@ -114,7 +114,7 @@ class QuizListItem extends StatelessWidget {
                             const SizedBox(width: 6),
                             if (quiz.isTried)
                               _RecentScores(
-                                quiz: quiz,
+                                scores: quiz.recentScores,
                                 onTap: isSelectionMode ? null : onHistoryTap,
                               )
                             else
@@ -322,19 +322,18 @@ class QuizListItem extends StatelessWidget {
 class _RecentScores extends StatelessWidget {
   static const double _barHeight = 16;
 
-  final QuizSummary quiz;
+  final List<int> scores;
   final VoidCallback? onTap;
 
-  const _RecentScores({required this.quiz, required this.onTap});
+  const _RecentScores({required this.scores, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final scores = quiz.recentScores;
     final latest = scores.last;
     return Semantics(
       button: onTap != null,
       label:
-          'Last scores: ${scores.map((score) => '$score%').join(', ')}. '
+          'Recent scores: ${scores.map((score) => '$score%').join(', ')}. '
           'Show history',
       excludeSemantics: true,
       child: InkWell(

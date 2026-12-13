@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
+import '../utils/score_band.dart';
 
 class FilterOption {
   final String value;
@@ -41,9 +42,21 @@ const kQuizTypeFilterOptions = [
 /// Last score filter options (home screen)
 const kLastScoreFilterOptions = [
   FilterOption(value: 'not_tried', label: 'Not tried'),
-  FilterOption(value: 'low', label: 'Low', detail: 'under 60%'),
-  FilterOption(value: 'medium', label: 'Medium', detail: '60–79%'),
-  FilterOption(value: 'high', label: 'High', detail: '80% and up'),
+  FilterOption(
+    value: 'low',
+    label: 'Low',
+    detail: 'under ${ScoreBand.lowBelow}%',
+  ),
+  FilterOption(
+    value: 'medium',
+    label: 'Medium',
+    detail: '${ScoreBand.lowBelow}–${ScoreBand.highFrom - 1}%',
+  ),
+  FilterOption(
+    value: 'high',
+    label: 'High',
+    detail: '${ScoreBand.highFrom}% and up',
+  ),
 ];
 
 /// Sort options for quizzes (home screen)
