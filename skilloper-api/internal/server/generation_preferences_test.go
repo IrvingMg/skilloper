@@ -319,3 +319,28 @@ func TestOnlyEditedThumbsDownQuestionsAreLogged(t *testing.T) {
 		t.Errorf("a question edited but still rated down counts once, as a current Rating:\n%s", got)
 	}
 }
+
+func TestNewestRatingsComeFirstAfterTheQuizIsSaved(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	quiz := createQuiz(t, alice, "First?", "Second?", "Third?", "Fourth?")
+	qs := editQuestions(t, alice, quiz["id"])
+	rateDown(t, alice, quiz, qs[1]["id"], "older note", "too_easy")
+	alice.do(http.MethodPut, ratingPath(quiz, qs[3]["id"]), map[string]any{"rating": "up"}).expect(http.StatusOK)
+	rateDown(t, alice, quiz, qs[0]["id"], "newer note", "too_easy")
+	alice.do(http.MethodPut, ratingPath(quiz, qs[2]["id"]), map[string]any{"rating": "up"}).expect(http.StatusOK)
+	saveQuiz(t, alice, quiz["id"], editView(t, alice, quiz["id"]))
+
+	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))
+	in := api.generator().lastInput()
+	if fmt.Sprint(in.UsualDislikes.Notes) != "[newer note older note]" {
+		t.Errorf("notes should be newest rated first, got %v", in.UsualDislikes.Notes)
+	}
+	liked := make([]string, 0, len(in.LikedElsewhere))
+	for _, q := range in.LikedElsewhere {
+		liked = append(liked, q.Question)
+	}
+	if fmt.Sprint(liked) != "[Third? Fourth?]" {
+		t.Errorf("liked questions should be newest rated first, got %v", liked)
+	}
+}

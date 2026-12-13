@@ -101,7 +101,7 @@ func (s *GenerationService) learnedFromRatings(userID uint, scope ratingScope) (
 
 	var disliked []models.Question
 	if err := s.otherQuestions(userID, scope).
-		Select("questions.rating_reasons", "questions.rating_note", "questions.updated_at").
+		Select("questions.rating_reasons", "questions.rating_note", "questions.rated_at").
 		Where("questions.rating = ?", models.RatingDown).
 		Find(&disliked).Error; err != nil {
 		return in, apperrors.ErrGenerationStoreFailed
@@ -126,7 +126,11 @@ func (s *GenerationService) learnedFromRatings(userID uint, scope ratingScope) (
 		if q.RatingNote != nil {
 			note = *q.RatingNote
 		}
-		tally(q.RatingReasons, note, q.UpdatedAt)
+		var at time.Time
+		if q.RatedAt != nil {
+			at = *q.RatedAt
+		}
+		tally(q.RatingReasons, note, at)
 	}
 	for _, e := range logged {
 		tally(e.Reasons, e.Note, e.CreatedAt)
@@ -174,7 +178,7 @@ func (s *GenerationService) likedElsewhere(userID uint, scope ratingScope) ([]mo
 		return s.otherQuestions(userID, scope).
 			Select("questions.*").
 			Where("questions.rating = ?", models.RatingUp).
-			Order("questions.updated_at DESC, questions.id DESC")
+			Order("questions.rated_at DESC, questions.id DESC")
 	}
 	if scope.collectionID != nil {
 		if err := newestLiked().Where("quizzes.collection_id = ?", *scope.collectionID).

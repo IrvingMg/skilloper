@@ -286,6 +286,7 @@ func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models
 	}
 	quiz.UserID = userID
 	quiz.CollectionID = req.CollectionID
+	keepRatedAt(nil, quiz.Questions)
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if req.CollectionID != nil {
@@ -380,6 +381,7 @@ func (s *QuizService) Update(id uint, req models.CreateQuizRequest, userID uint,
 		if err := writeFeedbackLog(tx, quiz.UserID, fixedQuestions(old, prepared.Questions)); err != nil {
 			return apperrors.ErrUpdateQuizFailed
 		}
+		keepRatedAt(old, prepared.Questions)
 
 		if err := tx.Where("quiz_id = ?", quiz.ID).Delete(&models.Question{}).Error; err != nil {
 			return apperrors.ErrDeleteQuestionsFailed
@@ -1022,7 +1024,7 @@ func (s *QuizService) SetRating(quizID, questionID, userID uint, req models.SetR
 		return nil, err
 	}
 	if err := s.db.Model(question).UpdateColumns(map[string]any{
-		"rating": rating.rating, "rating_reasons": rating.reasons, "rating_note": rating.note, "updated_at": time.Now(),
+		"rating": rating.rating, "rating_reasons": rating.reasons, "rating_note": rating.note, "rated_at": time.Now(),
 	}).Error; err != nil {
 		return nil, apperrors.ErrUpdateRatingFailed
 	}
@@ -1035,7 +1037,7 @@ func (s *QuizService) ClearRating(quizID, questionID, userID uint) error {
 	if err != nil {
 		return err
 	}
-	if err := s.db.Model(question).UpdateColumns(map[string]any{"rating": nil, "rating_reasons": "", "rating_note": nil}).Error; err != nil {
+	if err := s.db.Model(question).UpdateColumns(map[string]any{"rating": nil, "rating_reasons": "", "rating_note": nil, "rated_at": nil}).Error; err != nil {
 		return apperrors.ErrUpdateRatingFailed
 	}
 	return nil

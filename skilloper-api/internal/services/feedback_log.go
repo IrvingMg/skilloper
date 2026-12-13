@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"slices"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -63,6 +64,29 @@ func fixedQuestions(old, updated []models.Question) []models.Question {
 		}
 	}
 	return fixed
+}
+
+// keepRatedAt keeps when each Rating was given across a save, which recreates every question:
+// an unchanged question with the same Rating keeps its time, any other Rating is new.
+func keepRatedAt(old, updated []models.Question) {
+	ratedAt := make(map[string]*time.Time, len(old))
+	for _, q := range old {
+		if q.Rating != nil {
+			ratedAt[questionContentKey(q)+*q.Rating] = q.RatedAt
+		}
+	}
+	now := time.Now()
+	for i := range updated {
+		q := &updated[i]
+		if q.Rating == nil {
+			continue
+		}
+		if at := ratedAt[questionContentKey(*q)+*q.Rating]; at != nil {
+			q.RatedAt = at
+		} else {
+			q.RatedAt = &now
+		}
+	}
 }
 
 func questionContentKey(q models.Question) string {

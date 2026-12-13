@@ -54,23 +54,24 @@ type Quiz struct {
 }
 
 type Question struct {
-	ID                   uint      `json:"id" gorm:"primaryKey"`
-	QuizID               uint      `json:"quiz_id"`
-	QuestionType         string    `json:"question_type" gorm:"not null;default:'single_choice'"`
-	QuestionText         string    `json:"question" gorm:"not null"`
-	AlternativeQuestions string    `json:"alternative_questions"`
-	Code                 string    `json:"code"`
-	Language             string    `json:"language"`
-	Options              string    `json:"options"`
-	ExtraWrongAnswers    string    `json:"extra_wrong_answers"`
-	CorrectAnswers       string    `json:"correct_answers"` // JSON []int
-	OptionWordings       string    `json:"option_wordings"`
-	Explanation          string    `json:"explanation"`
-	Rating               *string   `json:"rating"`
-	RatingReasons        string    `json:"rating_reasons"` // JSON []string of reason codes
-	RatingNote           *string   `json:"rating_note"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	ID                   uint       `json:"id" gorm:"primaryKey"`
+	QuizID               uint       `json:"quiz_id"`
+	QuestionType         string     `json:"question_type" gorm:"not null;default:'single_choice'"`
+	QuestionText         string     `json:"question" gorm:"not null"`
+	AlternativeQuestions string     `json:"alternative_questions"`
+	Code                 string     `json:"code"`
+	Language             string     `json:"language"`
+	Options              string     `json:"options"`
+	ExtraWrongAnswers    string     `json:"extra_wrong_answers"`
+	CorrectAnswers       string     `json:"correct_answers"` // JSON []int
+	OptionWordings       string     `json:"option_wordings"`
+	Explanation          string     `json:"explanation"`
+	Rating               *string    `json:"rating"`
+	RatingReasons        string     `json:"rating_reasons"` // JSON []string of reason codes
+	RatingNote           *string    `json:"rating_note"`
+	RatedAt              *time.Time `json:"-"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
 // ApplyOptionWordings randomly replaces each option with one of its alternative wordings.

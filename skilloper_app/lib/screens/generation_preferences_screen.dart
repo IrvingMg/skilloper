@@ -27,6 +27,12 @@ class _GenerationPreferencesScreenState
   bool _isSaving = false;
   String? _error;
 
+  /// Counted in runes, as the server counts them.
+  int get _instructionsLength => _instructions.text.trim().runes.length;
+
+  bool get _tooLong =>
+      _instructionsLength > GenerationLimits.maxInstructionsLength;
+
   bool get _changed =>
       _instructions.text.trim() != _saved.instructions ||
       _learnFromRatings != _saved.learnFromRatings;
@@ -144,16 +150,18 @@ class _GenerationPreferencesScreenState
               children: [
                 TextField(
                   controller: _instructions,
-                  maxLength: GenerationLimits.maxInstructionsLength,
                   minLines: 3,
                   maxLines: 8,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Instructions for every generation',
                     hintText:
                         'For example: prefer scenario questions, keep explanations short',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                     alignLabelWithHint: true,
+                    counterText:
+                        '$_instructionsLength/${GenerationLimits.maxInstructionsLength}',
+                    errorText: _tooLong ? 'Too long' : null,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -209,7 +217,9 @@ class _GenerationPreferencesScreenState
                       ),
                     ),
                     ElevatedButton(
-                      onPressed: _isSaving || !_changed ? null : _save,
+                      onPressed: _isSaving || !_changed || _tooLong
+                          ? null
+                          : _save,
                       child: const Text('Save'),
                     ),
                   ],
