@@ -96,6 +96,7 @@ class _RatingBarState extends State<RatingBar> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
+          scrollable: true,
           title: const Text("What's wrong with this question?"),
           content: Column(
             mainAxisSize: MainAxisSize.min,
