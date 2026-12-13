@@ -115,15 +115,19 @@ class _ResultsScreenState extends State<ResultsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Quiz Results'),
-        automaticallyImplyLeading: false,
+    // Leaving before the Attempt is saved would show Home without it
+    return PopScope(
+      canPop: !_isLoading,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Quiz Results'),
+          automaticallyImplyLeading: false,
+        ),
+        body: _buildBody(context),
+        bottomNavigationBar: _isLoading || _error != null
+            ? null
+            : _buildActionBar(),
       ),
-      body: _buildBody(context),
-      bottomNavigationBar: _isLoading || _error != null
-          ? null
-          : _buildActionBar(),
     );
   }
 
