@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../constants/limits.dart';
 import '../models/attempt.dart';
 import '../models/collection.dart';
 import '../models/pagination.dart';
@@ -14,8 +13,8 @@ import '../utils/route_observer.dart';
 import '../utils/snackbar_helper.dart';
 import '../widgets/breadcrumb_navigation.dart';
 import '../widgets/collection_dialog.dart';
+import '../widgets/collection_sheet.dart';
 import '../widgets/floating_home_toolbar.dart';
-import '../widgets/move_to_collection_sheet.dart';
 import '../widgets/quiz_list_item.dart';
 import '../widgets/search_filter_bar.dart';
 import 'create_quiz/create_quiz_screen.dart';
@@ -424,19 +423,19 @@ class HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _bulkMoveToCollection() async {
-    final selectedCollectionId = await showModalBottomSheet<int?>(
+    final count = _selectedQuizIds.length;
+    final choice = await showModalBottomSheet<CollectionChoice>(
       context: context,
       isScrollControlled: true,
-      builder: (context) =>
-          MoveToCollectionSheet(selectedCount: _selectedQuizIds.length),
+      builder: (context) => CollectionSheet(
+        title: 'Move $count ${count == 1 ? 'quiz' : 'quizzes'} to...',
+        clearLabel: 'Remove from Collection',
+      ),
     );
 
-    if (selectedCollectionId == null || !mounted) return;
+    if (choice == null || !mounted) return;
 
-    final targetCollectionId =
-        selectedCollectionId == UISentinels.removeFromCollection
-        ? null
-        : selectedCollectionId;
+    final targetCollectionId = choice.collection?.id;
 
     try {
       await _apiService.bulkSetQuizCollection(
@@ -834,20 +833,19 @@ class HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _moveQuizToCollection(QuizSummary quiz) async {
-    final selectedCollectionId = await showModalBottomSheet<int?>(
+    final choice = await showModalBottomSheet<CollectionChoice>(
       context: context,
       isScrollControlled: true,
-      builder: (context) =>
-          MoveToCollectionSheet(currentCollectionId: quiz.collectionId),
+      builder: (context) => CollectionSheet(
+        title: 'Move to Collection',
+        currentCollectionId: quiz.collectionId,
+        clearLabel: quiz.collectionId != null ? 'Remove from Collection' : null,
+      ),
     );
 
-    if (selectedCollectionId == UISentinels.removeFromCollection &&
-        quiz.collectionId != null) {
-      await _setQuizCollection(quiz.id, null);
-    } else if (selectedCollectionId != null &&
-        selectedCollectionId != UISentinels.removeFromCollection &&
-        selectedCollectionId != quiz.collectionId) {
-      await _setQuizCollection(quiz.id, selectedCollectionId);
+    final targetCollectionId = choice?.collection?.id;
+    if (choice != null && targetCollectionId != quiz.collectionId) {
+      await _setQuizCollection(quiz.id, targetCollectionId);
     }
   }
 

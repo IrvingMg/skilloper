@@ -1,34 +1,43 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../constants/limits.dart';
 import '../models/collection.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/date_formatter.dart';
 import '../utils/debouncer.dart';
+import '../utils/snackbar_helper.dart';
 import 'breadcrumb_navigation.dart';
+import 'collection_dialog.dart';
 
-/// Bottom sheet for selecting a collection to move a quiz to.
-/// Returns:
-/// - Collection ID (int) when a collection is selected
-/// - [UISentinels.removeFromCollection] when "Remove from Collection" is selected
-/// - null when dismissed without selection
-class MoveToCollectionSheet extends StatefulWidget {
+/// What [CollectionSheet] returns: a collection, or null [collection] for
+/// "no collection". Dismissing the sheet returns no choice at all.
+class CollectionChoice {
+  final FlatCollectionItem? collection;
+
+  const CollectionChoice(this.collection);
+}
+
+/// Bottom sheet to pick a collection by browsing or searching, or to create
+/// one inside the folder being viewed.
+class CollectionSheet extends StatefulWidget {
+  final String title;
   final int? currentCollectionId;
-  final int selectedCount;
 
-  const MoveToCollectionSheet({
+  /// Label of the option that clears the collection; null hides it.
+  final String? clearLabel;
+
+  const CollectionSheet({
+    required this.title,
     this.currentCollectionId,
-    this.selectedCount = 1,
+    this.clearLabel,
     super.key,
   });
 
-  bool get isBulkMode => selectedCount > 1;
-
   @override
-  State<MoveToCollectionSheet> createState() => _MoveToCollectionSheetState();
+  State<CollectionSheet> createState() => _CollectionSheetState();
 }
 
-class _MoveToCollectionSheetState extends State<MoveToCollectionSheet>
+class _CollectionSheetState extends State<CollectionSheet>
     with CollectionNavigationMixin {
   final ApiService _apiService = ApiService();
   final TextEditingController _searchController = TextEditingController();
@@ -123,6 +132,32 @@ class _MoveToCollectionSheetState extends State<MoveToCollectionSheet>
     });
   }
 
+  void _select(int id, String name) {
+    final path = [...breadcrumbs.map((b) => b.name), name].join(' > ');
+    Navigator.pop(
+      context,
+      CollectionChoice(FlatCollectionItem(id: id, name: name, fullPath: path)),
+    );
+  }
+
+  Future<void> _createHere() async {
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (context) => const CollectionDialog(),
+    );
+    if (result == null || !mounted) return;
+
+    try {
+      final created = await _apiService.createCollection({
+        ...result,
+        if (currentParentId != null) 'parent_id': currentParentId,
+      });
+      if (mounted) _select(created.id, created.name);
+    } on Exception catch (e) {
+      if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
+    }
+  }
+
   void _handleNavigateIntoCollection(Collection collection) {
     navigateIntoCollection(collection, onNavigate: _loadCollections);
   }
@@ -203,7 +238,7 @@ class _MoveToCollectionSheetState extends State<MoveToCollectionSheet>
             overflow: TextOverflow.ellipsis,
           ),
           selected: isCurrentCollection,
-          onTap: () => Navigator.pop(context, c.id),
+          onTap: () => Navigator.pop(context, CollectionChoice(c)),
         );
       }).toList(),
     );
@@ -234,7 +269,7 @@ class _MoveToCollectionSheetState extends State<MoveToCollectionSheet>
               onPressed: () => _handleNavigateIntoCollection(c),
             ),
             selected: c.id == widget.currentCollectionId,
-            onTap: () => Navigator.pop(context, c.id),
+            onTap: () => _select(c.id, c.name),
           ),
         ),
         if (_collections.isEmpty)
@@ -242,21 +277,22 @@ class _MoveToCollectionSheetState extends State<MoveToCollectionSheet>
             padding: const EdgeInsets.all(16),
             child: Text(
               breadcrumbs.isEmpty
-                  ? 'No collections yet. Add one from the Home screen.'
+                  ? 'No collections yet.'
                   : 'No subcollections here.',
               style: const TextStyle(color: AppColors.textTertiary),
             ),
           ),
+        ListTile(
+          leading: const Icon(Icons.create_new_folder_outlined),
+          title: const Text('New collection here'),
+          onTap: _createHere,
+        ),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.isBulkMode
-        ? 'Move ${widget.selectedCount} ${widget.selectedCount == 1 ? 'quiz' : 'quizzes'} to...'
-        : 'Move to Collection';
-
     return DraggableScrollableSheet(
       initialChildSize: 0.6,
       minChildSize: 0.3,
@@ -272,7 +308,7 @@ class _MoveToCollectionSheetState extends State<MoveToCollectionSheet>
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
-                  title,
+                  widget.title,
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
@@ -313,15 +349,13 @@ class _MoveToCollectionSheetState extends State<MoveToCollectionSheet>
                   child: ListView(
                     controller: scrollController,
                     children: [
-                      // Remove from collection option
-                      if (widget.currentCollectionId != null ||
-                          widget.isBulkMode)
+                      if (widget.clearLabel != null)
                         ListTile(
                           leading: const Icon(Icons.remove_circle_outline),
-                          title: const Text('Remove from Collection'),
+                          title: Text(widget.clearLabel!),
                           onTap: () => Navigator.pop(
                             context,
-                            UISentinels.removeFromCollection,
+                            const CollectionChoice(null),
                           ),
                         ),
 

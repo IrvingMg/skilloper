@@ -12,7 +12,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
-import '../../widgets/collection_picker.dart';
+import '../../widgets/collection_field.dart';
 import '../../widgets/rating_reasons_dialog.dart';
 import '../../widgets/slider_number_field.dart';
 import 'generation_dialogs.dart';
@@ -64,7 +64,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   bool _isGenerating = false;
   bool _needsFixingOnly = false;
   int _questionCount = GenerationLimits.defaultQuestions;
-  List<FlatCollectionItem> _collections = [];
+  FlatCollectionItem? _collection;
 
   bool get _isEditMode => _draft.isEditMode;
   WizardStep get _step => _steps[_currentStep];
@@ -86,16 +86,6 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
       WizardStep.questions,
       WizardStep.review,
     ];
-    if (!_isEditMode) _loadCollections();
-  }
-
-  Future<void> _loadCollections() async {
-    try {
-      final collections = await _apiService.getCollectionsFlat();
-      if (mounted) setState(() => _collections = collections);
-    } on Exception {
-      // The picker is optional; it still offers creating a collection.
-    }
   }
 
   @override
@@ -558,22 +548,6 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
     }
   }
 
-  Future<FlatCollectionItem?> _createCollection(String name) async {
-    try {
-      final created = await _apiService.createCollection({'name': name});
-      final item = FlatCollectionItem(
-        id: created.id,
-        name: created.name,
-        fullPath: created.name,
-      );
-      if (mounted) setState(() => _collections = [..._collections, item]);
-      return item;
-    } on Exception catch (e) {
-      if (mounted) showErrorSnackBar(context, formatErrorMessage(e.toString()));
-      return null;
-    }
-  }
-
   Widget _buildDetailsStep() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,11 +593,12 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
         ),
         if (!_isEditMode) ...[
           const SizedBox(height: 16),
-          CollectionPicker(
-            collections: _collections,
-            selectedId: _draft.collectionId,
-            onChanged: (v) => setState(() => _draft.collectionId = v),
-            onCreate: _createCollection,
+          CollectionField(
+            selected: _collection,
+            onChanged: (c) => setState(() {
+              _collection = c;
+              _draft.collectionId = c?.id;
+            }),
           ),
         ],
         const SizedBox(height: 24),
