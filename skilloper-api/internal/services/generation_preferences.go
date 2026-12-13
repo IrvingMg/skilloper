@@ -14,21 +14,6 @@ import (
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
-// generationUser returns the user when they may generate on this server.
-func (s *GenerationService) generationUser(userID uint) (*models.User, error) {
-	if !s.cfg.Enabled || s.generator == nil {
-		return nil, apperrors.ErrGenerationDisabled
-	}
-	var user models.User
-	if err := s.db.First(&user, userID).Error; err != nil {
-		return nil, apperrors.ErrUnauthorized
-	}
-	if !user.IsPremium() {
-		return nil, apperrors.ErrPremiumRequired
-	}
-	return &user, nil
-}
-
 // Preferences returns the user's generation preferences and what their Ratings add to the prompt.
 func (s *GenerationService) Preferences(userID uint) (*models.GenerationPreferencesResponse, error) {
 	user, err := s.generationUser(userID)
@@ -128,21 +113,23 @@ func (s *GenerationService) learnedFromRatings(userID uint, scope ratingScope) (
 
 	counts := map[string]int{}
 	var notes []datedNote
-	for _, q := range disliked {
-		for _, code := range parseReasonCodes(q.RatingReasons) {
+	tally := func(reasons, note string, at time.Time) {
+		for _, code := range parseReasonCodes(reasons) {
 			counts[code]++
 		}
-		if q.RatingNote != nil {
-			notes = append(notes, datedNote{*q.RatingNote, q.UpdatedAt})
+		if note != "" {
+			notes = append(notes, datedNote{note, at})
 		}
 	}
+	for _, q := range disliked {
+		note := ""
+		if q.RatingNote != nil {
+			note = *q.RatingNote
+		}
+		tally(q.RatingReasons, note, q.UpdatedAt)
+	}
 	for _, e := range logged {
-		for _, code := range parseReasonCodes(e.Reasons) {
-			counts[code]++
-		}
-		if e.Note != "" {
-			notes = append(notes, datedNote{e.Note, e.CreatedAt})
-		}
+		tally(e.Reasons, e.Note, e.CreatedAt)
 	}
 	in.UsualDislikes = usualDislikes(counts, notes)
 

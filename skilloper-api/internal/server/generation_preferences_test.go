@@ -296,3 +296,26 @@ func TestGenerationRefusalCountsInstructions(t *testing.T) {
 		t.Errorf("the refusal should name the instructions: %s", string(res.Body))
 	}
 }
+
+func TestOnlyEditedThumbsDownQuestionsAreLogged(t *testing.T) {
+	api := newTestAPI(t)
+	alice := api.createUser("alice_user", true)
+	quiz := createQuiz(t, alice, "Removed?", "Still down?", "Kept?")
+	qs := editQuestions(t, alice, quiz["id"])
+	rateDown(t, alice, quiz, qs[0]["id"], "", "duplicate")
+	rateDown(t, alice, quiz, qs[1]["id"], "", "off_topic")
+
+	view := editView(t, alice, quiz["id"])
+	questions := view["questions"].([]any)
+	stillDown := questions[1].(map[string]any)
+	stillDown["question"] = "Still down, edited?"
+	view["questions"] = questions[1:]
+	saveQuiz(t, alice, quiz["id"], view)
+
+	if got := preview(t, alice); strings.Contains(got, "Duplicate") {
+		t.Errorf("removing a thumbs-down question must not be logged:\n%s", got)
+	}
+	if got := preview(t, alice); !strings.Contains(got, "Off-topic ×1") {
+		t.Errorf("a question edited but still rated down counts once, as a current Rating:\n%s", got)
+	}
+}

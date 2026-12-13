@@ -54,9 +54,9 @@ class _RatingBarState extends State<RatingBar> {
       return;
     }
     if (rating == 'down') {
-      final feedback = await showRatingReasonsDialog(context);
-      if (feedback == null || !mounted) return;
-      await _save('down', feedback: feedback);
+      final details = await showRatingReasonsDialog(context);
+      if (details == null || !mounted) return;
+      await _save('down', details: details);
       return;
     }
     await _save('up');
@@ -64,7 +64,7 @@ class _RatingBarState extends State<RatingBar> {
 
   Future<void> _save(
     String? rating, {
-    RatingFeedback feedback = const RatingFeedback(),
+    ThumbsDownDetails details = const ThumbsDownDetails(),
   }) async {
     final previous = _rating;
     setState(() {
@@ -79,7 +79,7 @@ class _RatingBarState extends State<RatingBar> {
           widget.quizId,
           widget.questionId,
           rating,
-          feedback: feedback,
+          details: details,
         );
       }
       widget.onChanged?.call(rating);

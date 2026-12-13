@@ -36,15 +36,29 @@ func writeFeedbackLog(tx *gorm.DB, userID uint, fixed []models.Question) error {
 	return tx.Where("user_id = ? AND id <= ?", userID, oldest[0]).Delete(&models.FeedbackLogEntry{}).Error
 }
 
-// fixedQuestions are the old thumbs-down questions whose content no new question has: edited, regenerated or removed.
+// fixedQuestions pairs the old thumbs-down questions whose content is gone with new questions
+// sent back without a Rating: each pair is a question that was edited or regenerated. A removed
+// question has no new one to pair with, so it isn't counted.
 func fixedQuestions(old, updated []models.Question) []models.Question {
-	kept := make([]string, 0, len(updated))
+	oldKeys := make([]string, 0, len(old))
+	for _, q := range old {
+		oldKeys = append(oldKeys, questionContentKey(q))
+	}
+	newKeys := make([]string, 0, len(updated))
+	replacements := 0
 	for _, q := range updated {
-		kept = append(kept, questionContentKey(q))
+		key := questionContentKey(q)
+		newKeys = append(newKeys, key)
+		if q.Rating == nil && !slices.Contains(oldKeys, key) {
+			replacements++
+		}
 	}
 	var fixed []models.Question
-	for _, q := range old {
-		if q.Rating != nil && *q.Rating == models.RatingDown && !slices.Contains(kept, questionContentKey(q)) {
+	for i, q := range old {
+		if len(fixed) == replacements {
+			break
+		}
+		if q.Rating != nil && *q.Rating == models.RatingDown && !slices.Contains(newKeys, oldKeys[i]) {
 			fixed = append(fixed, q)
 		}
 	}

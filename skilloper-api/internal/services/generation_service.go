@@ -179,6 +179,21 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 	return &response, nil
 }
 
+// generationUser returns the user when they may generate on this server.
+func (s *GenerationService) generationUser(userID uint) (*models.User, error) {
+	if !s.cfg.Enabled || s.generator == nil {
+		return nil, apperrors.ErrGenerationDisabled
+	}
+	var user models.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return nil, apperrors.ErrUnauthorized
+	}
+	if !user.IsPremium() {
+		return nil, apperrors.ErrPremiumRequired
+	}
+	return &user, nil
+}
+
 // lockUser makes a user's simultaneous Generation requests run one after the other, so the
 // pending and Quota checks hold. A no-op write locks the row on Postgres, and on SQLite takes the
 // write lock before anything is read, so a second request waits instead of failing.

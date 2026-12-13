@@ -92,3 +92,15 @@ type GenerationFilter struct {
 	Status string `form:"status"`
 	Saved  *bool  `form:"saved"`
 }
+
+type GenerationPreferencesRequest struct {
+	Instructions     string `json:"instructions"`
+	LearnFromRatings bool   `json:"learn_from_ratings"`
+}
+
+type GenerationPreferencesResponse struct {
+	Instructions     string `json:"instructions"`
+	LearnFromRatings bool   `json:"learn_from_ratings"`
+	// Preview is the text the user's Ratings add to the prompt.
+	Preview string `json:"preview"`
+}

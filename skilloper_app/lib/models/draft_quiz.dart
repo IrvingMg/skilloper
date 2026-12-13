@@ -55,16 +55,16 @@ class DraftQuestion {
 
   /// The thumbs down's reasons and note as text, or '' without a thumbs down.
   String get ratingDescription => needsFixing
-      ? RatingFeedback(reasons: ratingReasons, note: ratingNote).describe()
+      ? ThumbsDownDetails(reasons: ratingReasons, note: ratingNote).describe()
       : '';
 
   void setRating(
     String? value, [
-    RatingFeedback feedback = const RatingFeedback(),
+    ThumbsDownDetails details = const ThumbsDownDetails(),
   ]) {
     rating = value;
-    ratingReasons = value == 'down' ? List.of(feedback.reasons) : [];
-    final note = feedback.note?.trim() ?? '';
+    ratingReasons = value == 'down' ? List.of(details.reasons) : [];
+    final note = details.note?.trim() ?? '';
     ratingNote = value == 'down' && note.isNotEmpty ? note : null;
   }
 

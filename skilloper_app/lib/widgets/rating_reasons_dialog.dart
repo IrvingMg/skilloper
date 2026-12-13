@@ -6,13 +6,13 @@ import '../theme/app_colors.dart';
 
 /// Asks what is wrong with a question: several quick reasons and an optional note.
 /// Returns null when cancelled.
-Future<RatingFeedback?> showRatingReasonsDialog(
+Future<ThumbsDownDetails?> showRatingReasonsDialog(
   BuildContext context, {
-  RatingFeedback initial = const RatingFeedback(),
+  ThumbsDownDetails initial = const ThumbsDownDetails(),
 }) {
   final selected = <String>{...initial.reasons};
   final controller = TextEditingController(text: initial.note ?? '');
-  return showDialog<RatingFeedback>(
+  return showDialog<ThumbsDownDetails>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
@@ -72,7 +72,7 @@ Future<RatingFeedback?> showRatingReasonsDialog(
           ElevatedButton(
             onPressed: () => Navigator.pop(
               context,
-              RatingFeedback(
+              ThumbsDownDetails(
                 reasons: RatingReason.all
                     .map((r) => r.code)
                     .where(selected.contains)

@@ -519,7 +519,7 @@ curl -X PUT http://localhost:8080/api/v1/quizzes/1 \
 
 Saving replaces all questions (question IDs change). To keep Ratings, send `rating`, `rating_reasons` and `rating_note` with each question; omit them to clear a Rating.
 
-A question rated `down` before the save whose content no longer appears among the saved questions (it was edited, regenerated or removed) counts as fixed: its reasons and note are added to the owner's feedback log (see [Generation Preferences](#generation-preferences)). Removing or changing a Rating alone adds nothing.
+A question rated `down` before the save whose content no longer appears, matched with a new question sent back without a Rating, counts as fixed (edited or regenerated): its reasons and note are added to the owner's feedback log (see [Generation Preferences](#generation-preferences)). Removing a question, or removing or changing a Rating alone, adds nothing.
 
 ### Rate a Question
 

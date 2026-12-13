@@ -38,11 +38,11 @@ class RatingReason {
 }
 
 /// What a thumbs down says: quick reason codes and an optional note.
-class RatingFeedback {
+class ThumbsDownDetails {
   final List<String> reasons;
   final String? note;
 
-  const RatingFeedback({this.reasons = const [], this.note});
+  const ThumbsDownDetails({this.reasons = const [], this.note});
 
   /// "Unclear question, Weak explanation: note", as a regenerate reason.
   String describe() {

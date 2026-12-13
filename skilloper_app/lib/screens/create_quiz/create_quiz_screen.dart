@@ -818,9 +818,9 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
       setState(() => q.setRating('up'));
       return;
     }
-    final feedback = await showRatingReasonsDialog(context);
-    if (feedback == null || !mounted) return;
-    setState(() => q.setRating('down', feedback));
+    final details = await showRatingReasonsDialog(context);
+    if (details == null || !mounted) return;
+    setState(() => q.setRating('down', details));
   }
 
   Widget _buildReviewStep() {

@@ -823,15 +823,15 @@ class ApiService {
     int quizId,
     int questionId,
     String rating, {
-    RatingFeedback feedback = const RatingFeedback(),
+    ThumbsDownDetails details = const ThumbsDownDetails(),
   }) async {
-    final note = feedback.note?.trim() ?? '';
+    final note = details.note?.trim() ?? '';
     try {
       final response = await _authenticatedPut(
         Uri.parse('$baseUrl${ApiEndpoints.questionRating(quizId, questionId)}'),
         body: json.encode({
           'rating': rating,
-          if (feedback.reasons.isNotEmpty) 'reasons': feedback.reasons,
+          if (details.reasons.isNotEmpty) 'reasons': details.reasons,
           if (note.isNotEmpty) 'note': note,
         }),
       );
@@ -966,11 +966,11 @@ class ApiService {
       final response = await _authenticatedDelete(
         Uri.parse('$baseUrl${ApiEndpoints.feedbackLog}'),
       );
-      _handleHttpResponse(response, 'clear learned feedback');
+      _handleHttpResponse(response, 'clear learned details');
     } on ApiException {
       rethrow;
     } on Exception catch (e) {
-      throw _handleException(e, 'clear learned feedback');
+      throw _handleException(e, 'clear learned details');
     }
   }
 
