@@ -54,6 +54,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     text: widget.initialInviteCode,
   );
   final _authService = AuthService();
+  final _webForm = CredentialFormController();
 
   bool get _needsInvite => widget.registrationMode == RegistrationMode.invite;
 
@@ -229,6 +230,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ),
                             ],
                             onSubmit: _register,
+                            controller: _webForm,
                           )
                         else ...[
                           TextFormField(
@@ -300,7 +302,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ],
                         const SizedBox(height: 24),
                         FilledButton(
-                          onPressed: _isLoading ? null : _register,
+                          onPressed: _isLoading
+                              ? null
+                              : kIsWeb
+                              ? _webForm.submit
+                              : _register,
                           child: _isLoading
                               ? const SizedBox(
                                   width: 20,

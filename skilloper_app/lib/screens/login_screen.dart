@@ -42,6 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _authService = AuthService();
+  final _webForm = CredentialFormController();
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -206,6 +207,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ],
                             onSubmit: _login,
+                            controller: _webForm,
                           )
                         else ...[
                           TextFormField(
@@ -265,7 +267,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                         const SizedBox(height: 24),
                         FilledButton(
-                          onPressed: _isLoading ? null : _login,
+                          onPressed: _isLoading
+                              ? null
+                              : kIsWeb
+                              ? _webForm.submit
+                              : _login,
                           child: _isLoading
                               ? const SizedBox(
                                   width: 20,

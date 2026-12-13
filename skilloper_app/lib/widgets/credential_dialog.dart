@@ -42,6 +42,7 @@ class _CredentialDialogState<T> extends State<CredentialDialog<T>> {
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   final _revealed = <CredentialFieldType>{};
+  final _webForm = CredentialFormController();
 
   bool _submitting = false;
   String? _error;
@@ -191,7 +192,11 @@ class _CredentialDialogState<T> extends State<CredentialDialog<T>> {
                       const SizedBox(height: 16),
                     ],
                     if (kIsWeb)
-                      HtmlCredentialFields(fields: _fields, onSubmit: _submit)
+                      HtmlCredentialFields(
+                        fields: _fields,
+                        onSubmit: _submit,
+                        controller: _webForm,
+                      )
                     else
                       for (final (index, field) in _visibleFields.indexed) ...[
                         if (index > 0) const SizedBox(height: 16),
@@ -226,7 +231,11 @@ class _CredentialDialogState<T> extends State<CredentialDialog<T>> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: _submitting ? null : _submit,
+            onPressed: _submitting
+                ? null
+                : kIsWeb
+                ? _webForm.submit
+                : _submit,
             style: widget.destructive
                 ? FilledButton.styleFrom(
                     backgroundColor: AppColors.error,

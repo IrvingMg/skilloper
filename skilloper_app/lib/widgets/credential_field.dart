@@ -55,3 +55,12 @@ class CredentialField {
 
   bool get isVisible => type != CredentialFieldType.hiddenUsername;
 }
+
+/// Lets a Flutter button submit an `HtmlCredentialFields` form as the browser
+/// would, so password managers see the submission and offer to save.
+class CredentialFormController {
+  /// Set by the form while it is shown.
+  VoidCallback? submitter;
+
+  void submit() => submitter?.call();
+}

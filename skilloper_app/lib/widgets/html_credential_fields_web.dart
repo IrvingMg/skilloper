@@ -13,15 +13,18 @@ import 'credential_field.dart';
 /// them. Flutter's own text fields exist in the DOM only while focused, which
 /// Bitwarden and others cannot fill reliably.
 ///
-/// [fields] are drawn in order; [onSubmit] runs on Enter in the last visible
-/// field.
+/// [fields] are drawn in order. Enter in the last visible field, or
+/// [controller]'s submit, submits the form as the browser would, so password
+/// managers see it, and then [onSubmit] runs.
 class HtmlCredentialFields extends StatefulWidget {
   final List<CredentialField> fields;
   final VoidCallback onSubmit;
+  final CredentialFormController? controller;
 
   const HtmlCredentialFields({
     required this.fields,
     required this.onSubmit,
+    this.controller,
     super.key,
   });
 
@@ -175,6 +178,9 @@ class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
     super.initState();
     _injectStyle();
     final form = _buildForm();
+    // A tear-off of an interop member doesn't compile for the web.
+    // ignore: unnecessary_lambdas
+    widget.controller?.submitter = () => form.requestSubmit();
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (_) => form);
   }
 
@@ -212,11 +218,6 @@ class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
       }
     }
 
-    void submit() {
-      sync();
-      widget.onSubmit();
-    }
-
     final ordered = _inputs.keys.toList();
     for (final (index, element) in ordered.indexed) {
       final next = index + 1 < ordered.length ? ordered[index + 1] : null;
@@ -224,7 +225,7 @@ class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
         element.onKeyDown.listen((event) {
           if (event.key != 'Enter') return;
           event.preventDefault();
-          next == null ? submit() : next.focus();
+          next == null ? form.requestSubmit() : next.focus();
         }),
         element.onFocus.listen((_) {
           if (!_focusNode.hasFocus) _focusNode.requestFocus();
@@ -243,7 +244,8 @@ class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
       form.onChange.listen((_) => sync()),
       form.onSubmit.listen((event) {
         event.preventDefault();
-        submit();
+        sync();
+        widget.onSubmit();
       }),
     ]);
     return form;
@@ -291,6 +293,7 @@ class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
 
   @override
   void dispose() {
+    widget.controller?.submitter = null;
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }

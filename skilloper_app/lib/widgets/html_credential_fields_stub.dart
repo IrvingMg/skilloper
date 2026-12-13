@@ -6,10 +6,12 @@ import 'credential_field.dart';
 class HtmlCredentialFields extends StatelessWidget {
   final List<CredentialField> fields;
   final VoidCallback onSubmit;
+  final CredentialFormController? controller;
 
   const HtmlCredentialFields({
     required this.fields,
     required this.onSubmit,
+    this.controller,
     super.key,
   });
 
