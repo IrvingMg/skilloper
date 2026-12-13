@@ -108,7 +108,7 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 	}
 	// One read of the settings, so a change during this request can't mix old and new limits.
 	settings := s.settings.Current()
-	model := s.settings.Model()
+	model := s.settings.ModelIn(settings)
 
 	if len(req.Focus) > models.MaxGenerationFocusLength {
 		return nil, apperrors.ErrFocusTooLong
@@ -212,13 +212,13 @@ func lockUser(tx *gorm.DB, userID uint) error {
 	return nil
 }
 
-func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested, limit int) error {
-	quota, err := s.quotaUsage(tx, userID, limit)
+func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested, quota int) error {
+	usage, err := s.quotaUsage(tx, userID, quota)
 	if err != nil {
 		return err
 	}
-	if requested > *quota.Remaining {
-		return apperrors.NewQuotaExceededError(*quota.Remaining, limit)
+	if requested > *usage.Remaining {
+		return apperrors.NewQuotaExceededError(*usage.Remaining, quota)
 	}
 	return nil
 }
@@ -235,7 +235,7 @@ func (s *GenerationService) Quota(userID uint) (*models.GenerationQuotaResponse,
 	return s.quotaUsage(s.db, userID, s.settings.Current().DailyQuestionQuota)
 }
 
-func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint, limit int) (*models.GenerationQuotaResponse, error) {
+func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint, quota int) (*models.GenerationQuotaResponse, error) {
 	var counted []models.Generation
 	if err := tx.Unscoped().Select("question_count", "created_at").
 		Where("user_id = ? AND (status <> ? OR counted = ?) AND created_at > ?", userID, models.GenerationStatusFailed, true, time.Now().Add(-quotaWindow)).
@@ -247,14 +247,14 @@ func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint, limit int) (*mo
 	for _, g := range counted {
 		used += g.QuestionCount
 	}
-	used = min(used, limit)
-	remaining := limit - used
-	quota := &models.GenerationQuotaResponse{Limit: &limit, Used: &used, Remaining: &remaining}
+	used = min(used, quota)
+	remaining := quota - used
+	usage := &models.GenerationQuotaResponse{Limit: &quota, Used: &used, Remaining: &remaining}
 	if len(counted) > 0 {
 		next := counted[0].CreatedAt.Add(quotaWindow)
-		quota.NextAvailableAt = &next
+		usage.NextAvailableAt = &next
 	}
-	return quota, nil
+	return usage, nil
 }
 
 // fitInput leaves out existing questions to keep the Provider's input under the cap, or refuses when it can't.

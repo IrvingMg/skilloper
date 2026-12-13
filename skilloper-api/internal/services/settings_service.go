@@ -46,19 +46,18 @@ func NewSettingsService(db *gorm.DB, log *zap.Logger, gen config.GenerationConfi
 	return &SettingsService{db: db, log: log, gen: gen, checker: checker, current: stored}, nil
 }
 
-// Current returns the Server settings in force.
 func (s *SettingsService) Current() models.ServerSettings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.current
 }
 
-// Model is the model the next Generation uses.
 func (s *SettingsService) Model() string {
-	return s.effectiveModel(s.Current())
+	return s.ModelIn(s.Current())
 }
 
-func (s *SettingsService) effectiveModel(settings models.ServerSettings) string {
+// ModelIn is the model settings select: the Provider's default when none is set.
+func (s *SettingsService) ModelIn(settings models.ServerSettings) string {
 	if settings.Model == "" {
 		return s.gen.DefaultModel()
 	}
@@ -77,7 +76,7 @@ func (s *SettingsService) Response() models.ServerSettingsResponse {
 func (s *SettingsService) toResponse(settings models.ServerSettings) models.ServerSettingsResponse {
 	return models.ServerSettingsResponse{
 		Provider:               s.gen.ProviderDisplayName(),
-		Model:                  s.effectiveModel(settings),
+		Model:                  s.ModelIn(settings),
 		DailyQuestionQuota:     settings.DailyQuestionQuota,
 		MaxGenerationQuestions: settings.MaxGenerationQuestions,
 		MaxStudyNotesKB:        settings.MaxStudyNotesKB,
