@@ -17,6 +17,14 @@ A prompt with options, of which one or more are correct, plus an explanation of 
 Unsaved **Quiz** content the user is reviewing and editing, whether built by hand, imported or produced by a **Generation**; saving it is how the user accepts it.
 _Avoid_: Preview, pending quiz
 
+**Attempt**:
+One play of a **Quiz** from start to finish, in the **Quiz**'s mode. It ends either completed, with a score, or abandoned, without one.
+_Avoid_: Run, try, session, result
+
+**Last score**:
+The score of a user's latest completed **Attempt** at a **Quiz**, read as Low (under 60%), Medium (60–79%) or High (80% and up). A **Quiz** without a completed **Attempt** is Not tried.
+_Avoid_: Progress, mastery, status, level, grade
+
 **Collection**:
 A user's named group of **Quizzes**, which can sit inside another **Collection**; a **Quiz** is in at most one.
 _Avoid_: Folder, category, tag
