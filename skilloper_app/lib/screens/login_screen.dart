@@ -8,7 +8,7 @@ import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/error_messages.dart';
-import '../widgets/html_login_fields.dart';
+import '../widgets/html_credential_fields.dart';
 import 'register_screen.dart';
 
 String? _validateUsername(String? value) {
@@ -198,9 +198,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 16),
                         ],
                         if (kIsWeb)
-                          HtmlLoginFields(
-                            usernameController: _usernameController,
-                            passwordController: _passwordController,
+                          HtmlCredentialFields(
+                            fields: [
+                              CredentialField.username(_usernameController),
+                              CredentialField.currentPassword(
+                                _passwordController,
+                              ),
+                            ],
                             onSubmit: _login,
                           )
                         else ...[

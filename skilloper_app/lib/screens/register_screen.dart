@@ -9,7 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/error_messages.dart';
 import '../utils/password_rules.dart';
-import '../widgets/html_login_fields.dart';
+import '../widgets/html_credential_fields.dart';
 
 String? _validateUsername(String? value) {
   if (value == null || value.trim().isEmpty) {
@@ -217,12 +217,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const SizedBox(height: 16),
                         ],
                         if (kIsWeb)
-                          HtmlLoginFields(
-                            usernameController: _usernameController,
-                            passwordController: _passwordController,
-                            confirmPasswordController:
+                          HtmlCredentialFields(
+                            fields: [
+                              CredentialField.username(_usernameController),
+                              CredentialField.newPassword(
+                                _passwordController,
+                                hint: passwordHint,
+                              ),
+                              CredentialField.confirmPassword(
                                 _confirmPasswordController,
-                            passwordHint: passwordHint,
+                              ),
+                            ],
                             onSubmit: _register,
                           )
                         else ...[

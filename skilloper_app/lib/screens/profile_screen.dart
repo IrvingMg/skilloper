@@ -1,11 +1,10 @@
-import 'dart:math';
-
+import 'package:flutter/services.dart' show TextInput;
 import 'package:material_ui/material_ui.dart';
+
 import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
-import '../utils/error_messages.dart';
-import '../utils/password_rules.dart';
 import '../utils/snackbar_helper.dart';
+import '../widgets/credential_dialog.dart';
 import '../widgets/settings_section.dart';
 import 'admin_users_screen.dart';
 import 'generation_preferences_screen.dart';
@@ -22,7 +21,6 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _authService = AuthService();
-  bool _isLoading = false;
 
   @override
   Widget build(BuildContext context) {
@@ -83,9 +81,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 title: 'Generation preferences',
                 subtitle: 'Your instructions and what your ratings teach',
                 blockedNote: user?.generationBlockedNote,
-                onTap: _isLoading
-                    ? null
-                    : () => _open(const GenerationPreferencesScreen()),
+                onTap: () => _open(const GenerationPreferencesScreen()),
               ),
             ],
           ),
@@ -96,17 +92,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildOptionTile(
                 icon: Icons.lock_outline,
                 title: 'Change Password',
-                onTap: _isLoading
-                    ? null
-                    : () => _showChangePasswordDialog(context),
+                onTap: () => _showChangePasswordDialog(context),
               ),
               _buildOptionTile(
                 icon: Icons.history,
                 title: 'Reset Quiz History',
                 subtitle: 'Clear all your quiz attempts',
-                onTap: _isLoading
-                    ? null
-                    : () => _showResetHistoryDialog(context),
+                onTap: () => _showResetHistoryDialog(context),
               ),
               if (!(user?.isAdmin ?? false))
                 _buildOptionTile(
@@ -115,9 +107,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   subtitle: 'Permanently remove your account',
                   iconColor: AppColors.error,
                   textColor: AppColors.error,
-                  onTap: _isLoading
-                      ? null
-                      : () => _showDeleteAccountDialog(context),
+                  onTap: () => _showDeleteAccountDialog(context),
                 ),
             ],
           ),
@@ -130,17 +120,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   icon: Icons.group_outlined,
                   title: 'Users & invites',
                   subtitle: 'Manage Plans and invites',
-                  onTap: _isLoading
-                      ? null
-                      : () => _open(const AdminUsersScreen()),
+                  onTap: () => _open(const AdminUsersScreen()),
                 ),
                 _buildOptionTile(
                   icon: Icons.tune,
                   title: 'Server settings',
                   subtitle: 'Model, Quota, Generation limits and sign-up',
-                  onTap: _isLoading
-                      ? null
-                      : () => _open(const ServerSettingsScreen()),
+                  onTap: () => _open(const ServerSettingsScreen()),
                 ),
               ],
             ),
@@ -150,7 +136,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: _isLoading ? null : () => _confirmLogout(context),
+              onPressed: () => _confirmLogout(context),
               icon: const Icon(Icons.logout),
               label: const Text('Log Out'),
               style: OutlinedButton.styleFrom(
@@ -229,323 +215,102 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return '${months[date.month - 1]} ${date.year}';
   }
 
-  Future<void> _showChangePasswordDialog(BuildContext context) async {
-    final currentPasswordController = TextEditingController();
-    final newPasswordController = TextEditingController();
-    final confirmPasswordController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
+  String get _username => _authService.currentUser?.username ?? '';
 
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Change Password'),
-          content: SizedBox(
-            width: min(400, MediaQuery.of(context).size.width * 0.85),
-            child: Form(
-              key: formKey,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: currentPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Current Password',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Please enter your current password';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: newPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'New Password',
-                        border: OutlineInputBorder(),
-                        helperText: passwordHint,
-                        helperMaxLines: 2,
-                      ),
-                      validator: validateNewPassword,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: confirmPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Confirm New Password',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value != newPasswordController.text) {
-                          return 'Passwords do not match';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.of(context).pop(true);
-                }
-              },
-              child: const Text('Update'),
-            ),
-          ],
+  Future<void> _showChangePasswordDialog(BuildContext context) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => CredentialDialog<bool>(
+        title: const Text('Change Password'),
+        username: _username,
+        changesPassword: true,
+        submitLabel: 'Update',
+        onSubmit: (password, newPassword) async {
+          await _authService.updatePassword(password, newPassword);
+          TextInput.finishAutofillContext();
+          return true;
+        },
+      ),
+    );
+    if ((changed ?? false) && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        buildStyledSnackBar(
+          message: 'Password updated successfully',
+          type: SnackBarType.success,
         ),
       );
-
-      if ((confirmed ?? false) && mounted) {
-        setState(() => _isLoading = true);
-        try {
-          await _authService.updatePassword(
-            currentPasswordController.text,
-            newPasswordController.text,
-          );
-          if (mounted) {
-            scaffoldMessenger.showSnackBar(
-              buildStyledSnackBar(
-                message: 'Password updated successfully',
-                type: SnackBarType.success,
-              ),
-            );
-          }
-        } on AuthException catch (e) {
-          if (mounted) {
-            scaffoldMessenger.showSnackBar(
-              buildStyledSnackBar(
-                message: friendlyAuthError(e),
-                type: SnackBarType.error,
-              ),
-            );
-          }
-        } finally {
-          if (mounted) {
-            setState(() => _isLoading = false);
-          }
-        }
-      }
-    } finally {
-      currentPasswordController.dispose();
-      newPasswordController.dispose();
-      confirmPasswordController.dispose();
     }
   }
 
   Future<void> _showResetHistoryDialog(BuildContext context) async {
-    final passwordController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Reset Quiz History'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'This will permanently delete all your quiz attempts and results. This action cannot be undone.',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Enter your password to confirm',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter your password';
-                    }
-                    return null;
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.of(context).pop(true);
-                }
-              },
-              style: TextButton.styleFrom(foregroundColor: AppColors.error),
-              child: const Text('Reset History'),
-            ),
-          ],
+    final deletedCount = await showDialog<int>(
+      context: context,
+      builder: (_) => CredentialDialog<int>(
+        title: const Text('Reset Quiz History'),
+        message: const Text(
+          'This will permanently delete all your quiz attempts and results. This action cannot be undone.',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+        username: _username,
+        submitLabel: 'Reset History',
+        destructive: true,
+        onSubmit: (password, _) => _authService.resetHistory(password),
+      ),
+    );
+    if (deletedCount != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        buildStyledSnackBar(
+          message:
+              'Cleared $deletedCount quiz attempt${deletedCount == 1 ? '' : 's'}',
+          type: SnackBarType.success,
         ),
       );
-
-      if ((confirmed ?? false) && mounted) {
-        setState(() => _isLoading = true);
-        try {
-          final deletedCount = await _authService.resetHistory(
-            passwordController.text,
-          );
-          if (mounted) {
-            scaffoldMessenger.showSnackBar(
-              buildStyledSnackBar(
-                message:
-                    'Cleared $deletedCount quiz attempt${deletedCount == 1 ? '' : 's'}',
-                type: SnackBarType.success,
-              ),
-            );
-          }
-        } on AuthException catch (e) {
-          if (mounted) {
-            scaffoldMessenger.showSnackBar(
-              buildStyledSnackBar(message: e.message, type: SnackBarType.error),
-            );
-          }
-        } finally {
-          if (mounted) {
-            setState(() => _isLoading = false);
-          }
-        }
-      }
-    } finally {
-      passwordController.dispose();
     }
   }
 
   Future<void> _showDeleteAccountDialog(BuildContext context) async {
-    final passwordController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-
-    try {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.warning, color: AppColors.error),
-              SizedBox(width: 8),
-              Flexible(child: Text('Delete Account')),
-            ],
-          ),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'This will permanently delete your account and all associated data including:',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  '  - Your profile\n  - All quizzes you created\n  - All quiz history and results',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'This action cannot be undone.',
-                  style: TextStyle(
-                    color: AppColors.error,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Enter your password to confirm',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter your password';
-                    }
-                    return null;
-                  },
-                ),
-              ],
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (_) => CredentialDialog<bool>(
+        title: const Row(
+          children: [
+            Icon(Icons.warning, color: AppColors.error),
+            SizedBox(width: 8),
+            Flexible(child: Text('Delete Account')),
+          ],
+        ),
+        message: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'This will permanently delete your account and all associated data including:',
+              style: TextStyle(color: AppColors.textSecondary),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
+            SizedBox(height: 8),
+            Text(
+              '  - Your profile\n  - All quizzes you created\n  - All quiz history and results',
+              style: TextStyle(color: AppColors.textSecondary),
             ),
-            ElevatedButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.of(context).pop(true);
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: Colors.white,
+            SizedBox(height: 8),
+            Text(
+              'This action cannot be undone.',
+              style: TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.w500,
               ),
-              child: const Text('Delete Account'),
             ),
           ],
         ),
-      );
-
-      if ((confirmed ?? false) && mounted) {
-        setState(() => _isLoading = true);
-        try {
-          await _authService.deleteAccount(passwordController.text);
-          if (mounted) {
-            widget.onLogout();
-          }
-        } on AuthException catch (e) {
-          if (mounted) {
-            scaffoldMessenger.showSnackBar(
-              buildStyledSnackBar(message: e.message, type: SnackBarType.error),
-            );
-          }
-        } on Exception catch (e) {
-          if (mounted) {
-            scaffoldMessenger.showSnackBar(
-              buildStyledSnackBar(
-                message: 'Failed to delete account: $e',
-                type: SnackBarType.error,
-              ),
-            );
-          }
-        } finally {
-          if (mounted) {
-            setState(() => _isLoading = false);
-          }
-        }
-      }
-    } finally {
-      passwordController.dispose();
-    }
+        username: _username,
+        submitLabel: 'Delete Account',
+        destructive: true,
+        onSubmit: (password, _) async {
+          await _authService.deleteAccount(password);
+          return true;
+        },
+      ),
+    );
+    if ((deleted ?? false) && mounted) widget.onLogout();
   }
 
   Future<void> _confirmLogout(BuildContext context) async {

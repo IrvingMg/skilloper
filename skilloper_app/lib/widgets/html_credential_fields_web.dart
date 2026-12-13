@@ -6,36 +6,33 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
-/// Username and password as a real HTML form, so password managers can fill
+import '../utils/password_rules.dart';
+import 'credential_field.dart';
+
+/// Credential fields as a real HTML form, so password managers can fill
 /// them. Flutter's own text fields exist in the DOM only while focused, which
 /// Bitwarden and others cannot fill reliably.
 ///
-/// Given a [confirmPasswordController] it is a new-account form, so password
-/// managers offer to generate and save a password instead of filling one.
-class HtmlLoginFields extends StatefulWidget {
-  final TextEditingController usernameController;
-  final TextEditingController passwordController;
-  final TextEditingController? confirmPasswordController;
-  final String? passwordHint;
+/// [fields] are drawn in order; [onSubmit] runs on Enter in the last visible
+/// field.
+class HtmlCredentialFields extends StatefulWidget {
+  final List<CredentialField> fields;
   final VoidCallback onSubmit;
 
-  const HtmlLoginFields({
-    required this.usernameController,
-    required this.passwordController,
+  const HtmlCredentialFields({
+    required this.fields,
     required this.onSubmit,
-    this.confirmPasswordController,
-    this.passwordHint,
     super.key,
   });
 
   @override
-  State<HtmlLoginFields> createState() => _HtmlLoginFieldsState();
+  State<HtmlCredentialFields> createState() => _HtmlCredentialFieldsState();
 }
 
 const _fieldHeight = 56.0;
 const _fieldGap = 16.0;
 const _hintHeight = 20.0;
-const _styleId = 'sk-login-style';
+const _styleId = 'sk-credential-style';
 
 const _personIcon =
     'M12 5.9c1.16 0 2.1.94 2.1 2.1s-.94 2.1-2.1 2.1S9.9 9.16 9.9 8s.94-2.1 2.1-2.1m0 9c2.97 0 6.1 1.46 6.1 2.1v1.1H5.9V17c0-.64 3.13-2.1 6.1-2.1M12 4C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 9c-2.67 0-8 1.34-8 4v3h16v-3c0-2.66-5.33-4-8-4z';
@@ -50,7 +47,7 @@ String _svg(String path) =>
     '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="$path"/></svg>';
 
 const _css = '''
-.sk-login { display: flex; flex-direction: column; gap: 16px; margin: 0; width: 100%; height: 100%;
+.sk-login { position: relative; display: flex; flex-direction: column; gap: 16px; margin: 0; width: 100%; height: 100%;
   font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; }
 .sk-field { position: relative; display: block; height: 56px; -webkit-tap-highlight-color: transparent; }
 .sk-field input { box-sizing: border-box; width: 100%; height: 56px; margin: 0;
@@ -71,6 +68,8 @@ const _css = '''
 .sk-field .sk-eye { position: absolute; right: 4px; top: 4px; width: 48px; height: 48px; padding: 12px;
   border: none; border-radius: 50%; background: transparent; fill: #4B5563; cursor: pointer;
   -webkit-tap-highlight-color: transparent; }
+.sk-hidden { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; padding: 0;
+  border: 0; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
 .sk-hint { margin: 4px 16px 0; color: #374151; font-size: 12px; line-height: 16px; }
 @media (hover: hover) { .sk-field .sk-eye:hover { background: rgba(17, 24, 39, 0.06); } }
 ''';
@@ -91,7 +90,7 @@ String _fieldHtml({
 }) {
   final input = password
       ? '<input name="$id" type="password" class="sk-password" '
-            'maxlength="72" placeholder=" " $attributes>'
+            'maxlength="$maxPasswordBytes" placeholder=" " $attributes>'
       : '<input name="$id" type="text" placeholder=" " $attributes>';
   final eye = password
       ? '<button type="button" class="sk-eye" tabindex="-1" '
@@ -108,13 +107,68 @@ String _fieldHtml({
 
 int _nextViewId = 0;
 
-class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
-  final _viewType = 'sk-login-fields-${_nextViewId++}';
+String _name(CredentialFieldType type) => switch (type) {
+  CredentialFieldType.username ||
+  CredentialFieldType.hiddenUsername => 'username',
+  CredentialFieldType.currentPassword => 'current-password',
+  CredentialFieldType.newPassword => 'new-password',
+  CredentialFieldType.confirmPassword => 'confirm-password',
+};
+
+const _usernameAttributes =
+    'autocomplete="username" autocapitalize="none" autocorrect="off" '
+    'spellcheck="false"';
+const _newPasswordAttributes =
+    'autocomplete="new-password" minlength="$minPasswordBytes" '
+    'passwordrules="minlength: $minPasswordBytes; maxlength: $maxPasswordBytes;"';
+
+String _credentialHtml(CredentialField field, {required bool last}) {
+  final name = _name(field.type);
+  final enterKey = 'enterkeyhint="${last ? 'go' : 'next'}"';
+  return switch (field.type) {
+    CredentialFieldType.hiddenUsername =>
+      '<input name="$name" type="text" class="sk-hidden" tabindex="-1" '
+          'aria-hidden="true" $_usernameAttributes '
+          'value="${_escape(field.value ?? '')}">',
+    CredentialFieldType.username => _fieldHtml(
+      id: name,
+      label: field.label ?? 'Username',
+      icon: _personIcon,
+      attributes: '$_usernameAttributes maxlength="30" $enterKey',
+    ),
+    CredentialFieldType.currentPassword => _fieldHtml(
+      id: name,
+      label: field.label ?? 'Password',
+      icon: _lockIcon,
+      password: true,
+      attributes: 'autocomplete="current-password" $enterKey',
+    ),
+    CredentialFieldType.newPassword => _fieldHtml(
+      id: name,
+      label: field.label ?? 'Password',
+      icon: _lockIcon,
+      password: true,
+      hint: field.hint,
+      attributes: '$_newPasswordAttributes $enterKey',
+    ),
+    CredentialFieldType.confirmPassword => _fieldHtml(
+      id: name,
+      label: field.label ?? 'Confirm Password',
+      icon: _lockIcon,
+      password: true,
+      attributes: '$_newPasswordAttributes $enterKey',
+    ),
+  };
+}
+
+class _HtmlCredentialFieldsState extends State<HtmlCredentialFields> {
+  final _viewType = 'sk-credential-fields-${_nextViewId++}';
   final _subscriptions = <StreamSubscription<web.Event>>[];
   final _inputs = <web.HTMLInputElement, TextEditingController>{};
-  final _focusNode = FocusNode(debugLabel: 'HtmlLoginFields');
+  final _focusNode = FocusNode(debugLabel: 'HtmlCredentialFields');
 
-  bool get _newAccount => widget.confirmPasswordController != null;
+  List<CredentialField> get _visibleFields =>
+      widget.fields.where((field) => field.isVisible).toList();
 
   @override
   void initState() {
@@ -132,59 +186,24 @@ class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
     web.document.head?.append(style);
   }
 
-  String _formHtml() {
-    final last = _newAccount ? 'confirm-password' : 'password';
-    String enterKey(String id) =>
-        'enterkeyhint="${id == last ? 'go' : 'next'}"';
-    const newPassword =
-        'autocomplete="new-password" minlength="15" '
-        'passwordrules="minlength: 15; maxlength: 72;"';
-    return [
-      _fieldHtml(
-        id: 'username',
-        label: 'Username',
-        icon: _personIcon,
-        attributes:
-            'autocomplete="username" autocapitalize="none" autocorrect="off" '
-            'spellcheck="false" maxlength="30" ${enterKey('username')}',
-      ),
-      _fieldHtml(
-        id: 'password',
-        label: 'Password',
-        icon: _lockIcon,
-        password: true,
-        hint: widget.passwordHint,
-        attributes:
-            '${_newAccount ? newPassword : 'autocomplete="current-password"'} '
-            '${enterKey('password')}',
-      ),
-      if (_newAccount)
-        _fieldHtml(
-          id: 'confirm-password',
-          label: 'Confirm Password',
-          icon: _lockIcon,
-          password: true,
-          attributes: '$newPassword ${enterKey('confirm-password')}',
-        ),
-    ].join();
-  }
-
   web.HTMLFormElement _buildForm() {
     final form = web.document.createElement('form') as web.HTMLFormElement
       ..className = 'sk-login'
       ..method = 'post'
       ..action = '#'
       ..noValidate = true;
-    form.innerHTML = _formHtml().toJS;
+    final last = _visibleFields.lastOrNull;
+    form.innerHTML = widget.fields
+        .map((field) => _credentialHtml(field, last: field == last))
+        .join()
+        .toJS;
 
-    web.HTMLInputElement input(String id) =>
-        form.querySelector('[name="$id"]')! as web.HTMLInputElement;
-    _inputs[input('username')] = widget.usernameController;
-    _inputs[input('password')] = widget.passwordController;
-    if (widget.confirmPasswordController case final confirm?) {
-      _inputs[input('confirm-password')] = confirm;
-    }
-    for (final MapEntry(key: element, value: controller) in _inputs.entries) {
+    for (final field in _visibleFields) {
+      final element =
+          form.querySelector('[name="${_name(field.type)}"]')!
+              as web.HTMLInputElement;
+      final controller = field.controller!;
+      _inputs[element] = controller;
       element.value = controller.text;
     }
 
@@ -282,11 +301,12 @@ class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
 
   @override
   Widget build(BuildContext context) {
-    final fields = _newAccount ? 3 : 2;
+    final visible = _visibleFields;
+    final hints = visible.where((field) => field.hint != null).length;
     final height =
-        fields * _fieldHeight +
-        (fields - 1) * _fieldGap +
-        (widget.passwordHint == null ? 0 : _hintHeight);
+        visible.length * _fieldHeight +
+        (visible.length - 1) * _fieldGap +
+        hints * _hintHeight;
     return SizedBox(
       height: height,
       child: Focus(
