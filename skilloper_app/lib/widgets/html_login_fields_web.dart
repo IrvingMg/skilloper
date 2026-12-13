@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
@@ -111,6 +112,7 @@ class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
   final _viewType = 'sk-login-fields-${_nextViewId++}';
   final _subscriptions = <StreamSubscription<web.Event>>[];
   final _inputs = <web.HTMLInputElement, TextEditingController>{};
+  final _focusNode = FocusNode(debugLabel: 'HtmlLoginFields');
 
   bool get _newAccount => widget.confirmPasswordController != null;
 
@@ -200,13 +202,16 @@ class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
     final ordered = _inputs.keys.toList();
     for (final (index, element) in ordered.indexed) {
       final next = index + 1 < ordered.length ? ordered[index + 1] : null;
-      _subscriptions.add(
+      _subscriptions.addAll([
         element.onKeyDown.listen((event) {
           if (event.key != 'Enter') return;
           event.preventDefault();
           next == null ? submit() : next.focus();
         }),
-      );
+        element.onFocus.listen((_) {
+          if (!_focusNode.hasFocus) _focusNode.requestFocus();
+        }),
+      ]);
       final eye = element.parentElement?.querySelector('.sk-eye');
       if (eye != null) {
         _subscriptions.add(
@@ -226,6 +231,38 @@ class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
     return form;
   }
 
+  web.HTMLInputElement? get _activeInput {
+    final active = web.document.activeElement;
+    return _inputs.keys.where((input) => input == active).firstOrNull;
+  }
+
+  // Flutter sees Tab before the browser does and moves its own focus, so Tab
+  // between the inputs is handled here and left to Flutter only at the ends.
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.tab) {
+      return KeyEventResult.ignored;
+    }
+    final inputs = _inputs.keys.toList();
+    final active = _activeInput;
+    if (active == null) return KeyEventResult.ignored;
+    final target =
+        inputs.indexOf(active) +
+        (HardwareKeyboard.instance.isShiftPressed ? -1 : 1);
+    if (target < 0 || target >= inputs.length) return KeyEventResult.ignored;
+    inputs[target].focus();
+    return KeyEventResult.handled;
+  }
+
+  void _onFocusChange(bool focused) {
+    if (!focused) {
+      _activeInput?.blur();
+    } else if (_activeInput == null) {
+      final inputs = _inputs.keys;
+      (HardwareKeyboard.instance.isShiftPressed ? inputs.last : inputs.first)
+          .focus();
+    }
+  }
+
   void _toggleVisibility(web.HTMLInputElement input, web.Element eye) {
     final hidden = input.type == 'password';
     input.type = hidden ? 'text' : 'password';
@@ -239,6 +276,7 @@ class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -251,7 +289,13 @@ class _HtmlLoginFieldsState extends State<HtmlLoginFields> {
         (widget.passwordHint == null ? 0 : _hintHeight);
     return SizedBox(
       height: height,
-      child: HtmlElementView(viewType: _viewType),
+      child: Focus(
+        focusNode: _focusNode,
+        descendantsAreFocusable: false,
+        onKeyEvent: _onKeyEvent,
+        onFocusChange: _onFocusChange,
+        child: HtmlElementView(viewType: _viewType),
+      ),
     );
   }
 }
