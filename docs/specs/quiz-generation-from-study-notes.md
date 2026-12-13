@@ -78,10 +78,10 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 
 44. As a user in practice mode, I want to give a question a thumbs up or thumbs down after its feedback and explanation are shown, so that I can rate it once I know the correct answer.
 45. As a user in exam mode, I want to rate questions on the results screen, where the correct answers are revealed, so that my Rating isn't a guess.
-46. As a user giving a thumbs down, I want optional quick reasons (wrong answer, unclear, too easy, off-topic) and free text, so that I can say what's wrong quickly.
+46. ~~As a user giving a thumbs down, I want optional quick reasons (wrong answer, unclear, too easy, off-topic) and free text, so that I can say what's wrong quickly.~~ Replaced by story 4 of [Question Ratings](question-ratings.md): eight quick reasons, several at once, plus a note.
 47. As a user, I want to change or remove a Rating later, so that it reflects what I currently think.
 48. As a user, I want to rate any question, including hand-built and imported ones, so that I can mark anything that needs fixing.
-49. As a user editing a quiz, I want to see each question's Rating in the Questions step, so that I know which ones to fix.
+49. ~~As a user editing a quiz, I want to see each question's Rating in the Questions step, so that I know which ones to fix.~~ Replaced by stories 3 and 9 of [Question Ratings](question-ratings.md): rate in the Questions step and filter by "Needs fixing".
 50. As a user, I want a question's Rating kept when I save the quiz, so that editing other questions doesn't wipe my Ratings.
 51. As a user, I want a question's Rating cleared when I edit or regenerate that question, so that old feedback doesn't stick to new content.
 52. As a user, I want my past attempt results unchanged when questions are regenerated, so that my history stays accurate.
@@ -165,8 +165,8 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 
 ### Ratings
 
-- Question gains `rating` (`up` | `down` | null) and `rating_reason` (nullable text, used only with `down`).
-- Setting and clearing during play: `PUT /quizzes/:id/questions/:qid/rating` with `{rating, reason?}`, and `DELETE` on the same path. Owner only. This works during an attempt because question IDs are stable then.
+- ~~Question gains `rating` (`up` | `down` | null) and `rating_reason` (nullable text, used only with `down`).~~ Replaced by [Question Ratings](question-ratings.md): `rating_reasons` (codes) and `rating_note`.
+- Setting and clearing during play: `PUT /quizzes/:id/questions/:qid/rating` with ~~`{rating, reason?}`~~ `{rating, reasons?, note?}` ([Question Ratings](question-ratings.md)), and `DELETE` on the same path. Owner only. This works during an attempt because question IDs are stable then.
 - `PUT /quizzes/:id` accepts `rating` / `rating_reason` per question, so Ratings survive the delete-and-recreate save. The wizard clears them for questions that were edited or regenerated.
 - The edit view and the attempt or results views return the Rating so the UI can show it.
 

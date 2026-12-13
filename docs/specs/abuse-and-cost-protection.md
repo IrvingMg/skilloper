@@ -89,7 +89,7 @@ Generations are paid for by the operator, so every way a user can make the **Pro
 
 - New setting `GENERATION_MAX_INPUT_BYTES` (default 150 KB): the size of everything sent as the user message (Study Notes, focus, reason, question being replaced, liked and existing questions).
 - `GENERATION_MAX_NOTES_BYTES` stays and is still checked first for new quizzes, with its own message.
-- For "generate more" and regenerate, the message is built in priority order until the cap is reached: Study Notes, focus, the question being replaced and the reason, then thumbs-up questions, then the other existing questions newest first. Lower-priority questions that don't fit are left out.
+- ~~For "generate more" and regenerate, the message is built in priority order until the cap is reached: Study Notes, focus, the question being replaced and the reason, then thumbs-up questions, then the other existing questions newest first. Lower-priority questions that don't fit are left out.~~ Replaced by the input-cap priority in [Question Ratings](question-ratings.md#prompt).
 - If the Study Notes and the question being replaced (with focus and reason) are over the cap on their own, the Generation is refused before calling the Provider, with a validation error.
 - The user-supplied question being replaced is checked against the same limits as any question (alternatives, extra wrong answers, option wordings).
 
