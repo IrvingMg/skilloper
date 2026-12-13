@@ -361,8 +361,11 @@ func TestGenerateMore(t *testing.T) {
 	if in.StudyNotes != studyNotes || in.Focus != "handshakes" || in.Settings.QuestionCount != 2 || in.Settings.MaxOptions != 4 {
 		t.Errorf("unexpected input: %+v", in)
 	}
-	if len(in.ExistingQuestions) != 2 || in.ExistingQuestions[0].Question != "Edited one?" || in.ExistingQuestions[0].Answer[0] != "2" || in.ExistingQuestions[1].Question != "Disliked?" {
-		t.Errorf("questions not liked should be sent to avoid, in simple format: %+v", in.ExistingQuestions)
+	if len(in.ExistingQuestions) != 1 || in.ExistingQuestions[0].Question != "Edited one?" || in.ExistingQuestions[0].Answer[0] != "2" {
+		t.Errorf("questions not rated should be sent to avoid, in simple format: %+v", in.ExistingQuestions)
+	}
+	if len(in.DislikedQuestions) != 1 || in.DislikedQuestions[0].Question != "Disliked?" {
+		t.Errorf("disliked questions should be sent apart, only once: %+v", in.DislikedQuestions)
 	}
 	if len(in.LikedQuestions) != 1 || in.LikedQuestions[0].Question != "Liked?" {
 		t.Errorf("liked questions should be sent as examples, only once: %+v", in.LikedQuestions)

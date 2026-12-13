@@ -84,6 +84,9 @@ func TestAnthropicRequestCarriesModelSchemaAndContext(t *testing.T) {
 		"7", "5", "only chapter 3", "TCP is a transport layer protocol.",
 		"Existing question about IP?", "Liked question about UDP?",
 		"Current weak question?", "answer is ambiguous",
+		"Prefer scenario questions.", "Disliked question about ARP?", "Too easy", "Guessable", "obvious from the options",
+		"Don't write questions with these problems", "Weak explanation ×3", "explanations repeat the answer",
+		"take only the general lesson", "Liked question about DNS?",
 		"NEVER reference \"the notes\"",
 	} {
 		if !strings.Contains(all, want) {

@@ -1,6 +1,7 @@
 import '../constants/limits.dart';
 import 'generation.dart';
 import 'quiz.dart';
+import 'rating.dart';
 
 class DraftQuestion {
   String question;
@@ -16,7 +17,8 @@ class DraftQuestion {
 
   /// Current Rating ('up' or 'down'), kept through saves until the question changes.
   String? rating;
-  String? ratingReason;
+  List<String> ratingReasons;
+  String? ratingNote;
 
   /// Added by "generate more" and not saved yet.
   bool isNew;
@@ -36,16 +38,35 @@ class DraftQuestion {
     this.language = '',
     this.questionType = 'single_choice',
     this.rating,
-    this.ratingReason,
+    List<String>? ratingReasons,
+    this.ratingNote,
     this.isNew = false,
     this.isReplaced = false,
-  }) : alternativeQuestions = alternativeQuestions ?? [],
+  }) : ratingReasons = ratingReasons ?? [],
+       alternativeQuestions = alternativeQuestions ?? [],
        options = options ?? ['', ''],
        extraWrongAnswers = extraWrongAnswers ?? [],
        correctAnswers = correctAnswers ?? [],
        optionWordings = optionWordings ?? [];
 
   bool get isMultipleChoice => questionType == QuestionTypes.multipleChoice;
+
+  bool get needsFixing => rating == 'down';
+
+  /// The thumbs down's reasons and note as text, or '' without a thumbs down.
+  String get ratingDescription => needsFixing
+      ? RatingFeedback(reasons: ratingReasons, note: ratingNote).describe()
+      : '';
+
+  void setRating(
+    String? value, [
+    RatingFeedback feedback = const RatingFeedback(),
+  ]) {
+    rating = value;
+    ratingReasons = value == 'down' ? List.of(feedback.reasons) : [];
+    final note = feedback.note?.trim() ?? '';
+    ratingNote = value == 'down' && note.isNotEmpty ? note : null;
+  }
 
   int? get singleAnswer =>
       correctAnswers.length == 1 ? correctAnswers.first : null;
@@ -171,8 +192,11 @@ class DraftQuestion {
     }
     if (rating != null) {
       json['rating'] = rating;
-      if (ratingReason != null && ratingReason!.trim().isNotEmpty) {
-        json['rating_reason'] = ratingReason;
+      if (needsFixing && ratingReasons.isNotEmpty) {
+        json['rating_reasons'] = ratingReasons;
+      }
+      if (needsFixing && ratingNote != null && ratingNote!.trim().isNotEmpty) {
+        json['rating_note'] = ratingNote;
       }
     }
 
@@ -212,7 +236,8 @@ class DraftQuestion {
       language: language,
       questionType: questionType,
       rating: rating,
-      ratingReason: ratingReason,
+      ratingReasons: List.from(ratingReasons),
+      ratingNote: ratingNote,
       isNew: isNew,
       isReplaced: isReplaced,
     );
@@ -241,7 +266,8 @@ class DraftQuestion {
       language: q.language ?? '',
       questionType: q.questionType,
       rating: q.rating,
-      ratingReason: q.ratingReason,
+      ratingReasons: List.from(q.ratingReasons),
+      ratingNote: q.ratingNote,
     );
   }
 }
@@ -315,8 +341,7 @@ class DraftQuiz {
     final replacement = DraftQuestion.fromJson(generated)
       ..isReplaced = true
       ..isNew = questions[index].isNew
-      ..rating = null
-      ..ratingReason = null;
+      ..setRating(null);
     questions[index] = replacement;
   }
 
@@ -324,9 +349,7 @@ class DraftQuiz {
   void updateQuestion(int index, DraftQuestion edited) {
     if (index < 0 || index >= questions.length) return;
     if (!edited.sameContentAs(questions[index])) {
-      edited
-        ..rating = null
-        ..ratingReason = null;
+      edited.setRating(null);
     }
     questions[index] = edited;
   }
@@ -369,10 +392,13 @@ class DraftQuiz {
     };
   }
 
-  /// Unfinished questions are left out: the server refuses them.
+  /// Unfinished questions are left out: the server refuses them. The quiz or collection
+  /// tells the server which Ratings come from other quizzes.
   Map<String, dynamic> _followUpBase(String studyNotes) => {
     'study_notes': studyNotes,
     'max_options': maxOptions,
+    if (id != null) 'quiz_id': id,
+    if (id == null && collectionId != null) 'collection_id': collectionId,
     'questions': questions
         .where((q) => q.isValid)
         .map((q) => q.toJson())
@@ -386,6 +412,8 @@ class DraftQuiz {
   }
 
   int get validQuestionCount => questions.where((q) => q.isValid).length;
+
+  int get needsFixingCount => questions.where((q) => q.needsFixing).length;
 
   void addQuestion() {
     questions.add(DraftQuestion());

@@ -7,6 +7,7 @@ import '../utils/error_messages.dart';
 import '../utils/password_rules.dart';
 import '../utils/snackbar_helper.dart';
 import 'admin_users_screen.dart';
+import 'generation_preferences_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -28,123 +29,154 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       backgroundColor: AppColors.surfaceWhite,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            children: [
-              const SizedBox(height: 32),
-              const CircleAvatar(
-                radius: 48,
-                backgroundColor: AppColors.primaryContainer,
-                child: Icon(
-                  Icons.person,
-                  size: 48,
-                  color: AppColors.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                user?.username ?? 'Unknown',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              if (user != null)
-                Text(
-                  'Member since ${_formatDate(user.createdAt)}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              const SizedBox(height: 32),
-              // Account settings section
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.outline.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    if (user?.isAdmin ?? false) ...[
-                      _buildOptionTile(
-                        icon: Icons.admin_panel_settings_outlined,
-                        title: 'Admin · Users',
-                        subtitle: 'Manage who can generate quizzes',
-                        onTap: _isLoading
-                            ? null
-                            : () => Navigator.push(
-                                context,
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const AdminUsersScreen(),
-                                ),
-                              ),
-                      ),
-                      Divider(
-                        height: 1,
-                        color: AppColors.outline.withValues(alpha: 0.2),
-                      ),
-                    ],
-                    _buildOptionTile(
-                      icon: Icons.lock_outline,
-                      title: 'Change Password',
-                      onTap: _isLoading
-                          ? null
-                          : () => _showChangePasswordDialog(context),
-                    ),
-                    Divider(
-                      height: 1,
-                      color: AppColors.outline.withValues(alpha: 0.2),
-                    ),
-                    _buildOptionTile(
-                      icon: Icons.history,
-                      title: 'Reset Quiz History',
-                      subtitle: 'Clear all your quiz attempts',
-                      onTap: _isLoading
-                          ? null
-                          : () => _showResetHistoryDialog(context),
-                    ),
-                    if (!(user?.isAdmin ?? false)) ...[
-                      Divider(
-                        height: 1,
-                        color: AppColors.outline.withValues(alpha: 0.2),
-                      ),
-                      _buildOptionTile(
-                        icon: Icons.delete_forever,
-                        title: 'Delete Account',
-                        subtitle: 'Permanently remove your account',
-                        iconColor: AppColors.error,
-                        textColor: AppColors.error,
-                        onTap: _isLoading
-                            ? null
-                            : () => _showDeleteAccountDialog(context),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _isLoading ? null : () => _confirmLogout(context),
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Log Out'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-            ],
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(child: _buildContent(context, user)),
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, User? user) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          const SizedBox(height: 32),
+          const CircleAvatar(
+            radius: 48,
+            backgroundColor: AppColors.primaryContainer,
+            child: Icon(
+              Icons.person,
+              size: 48,
+              color: AppColors.onPrimaryContainer,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            user?.username ?? 'Unknown',
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (user != null)
+            Text(
+              'Member since ${_formatDate(user.createdAt)}',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+            ),
+          const SizedBox(height: 32),
+          // Account settings section
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.outline.withValues(alpha: 0.2),
+              ),
+            ),
+            child: Column(
+              children: [
+                if (user?.isAdmin ?? false) ...[
+                  _buildOptionTile(
+                    icon: Icons.admin_panel_settings_outlined,
+                    title: 'Admin · Users',
+                    subtitle: 'Manage who can generate quizzes',
+                    onTap: _isLoading
+                        ? null
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdminUsersScreen(),
+                            ),
+                          ),
+                  ),
+                  Divider(
+                    height: 1,
+                    color: AppColors.outline.withValues(alpha: 0.2),
+                  ),
+                ],
+                if (user?.generationAvailable ?? false) ...[
+                  _buildOptionTile(
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'Generation preferences',
+                    subtitle: 'Your instructions and what your ratings teach',
+                    onTap: _isLoading
+                        ? null
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const GenerationPreferencesScreen(),
+                            ),
+                          ),
+                  ),
+                  Divider(
+                    height: 1,
+                    color: AppColors.outline.withValues(alpha: 0.2),
+                  ),
+                ],
+                _buildOptionTile(
+                  icon: Icons.lock_outline,
+                  title: 'Change Password',
+                  onTap: _isLoading
+                      ? null
+                      : () => _showChangePasswordDialog(context),
+                ),
+                Divider(
+                  height: 1,
+                  color: AppColors.outline.withValues(alpha: 0.2),
+                ),
+                _buildOptionTile(
+                  icon: Icons.history,
+                  title: 'Reset Quiz History',
+                  subtitle: 'Clear all your quiz attempts',
+                  onTap: _isLoading
+                      ? null
+                      : () => _showResetHistoryDialog(context),
+                ),
+                if (!(user?.isAdmin ?? false)) ...[
+                  Divider(
+                    height: 1,
+                    color: AppColors.outline.withValues(alpha: 0.2),
+                  ),
+                  _buildOptionTile(
+                    icon: Icons.delete_forever,
+                    title: 'Delete Account',
+                    subtitle: 'Permanently remove your account',
+                    iconColor: AppColors.error,
+                    textColor: AppColors.error,
+                    onTap: _isLoading
+                        ? null
+                        : () => _showDeleteAccountDialog(context),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const Spacer(),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isLoading ? null : () => _confirmLogout(context),
+              icon: const Icon(Icons.logout),
+              label: const Text('Log Out'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: const BorderSide(color: AppColors.error),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
       ),
     );
   }

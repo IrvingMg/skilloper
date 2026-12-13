@@ -13,6 +13,7 @@ import '../models/invite.dart';
 import '../models/pagination.dart';
 import '../models/plan.dart';
 import '../models/quiz.dart';
+import '../models/rating.dart';
 import 'api_config.dart';
 import 'auth_service.dart';
 
@@ -822,14 +823,16 @@ class ApiService {
     int quizId,
     int questionId,
     String rating, {
-    String? reason,
+    RatingFeedback feedback = const RatingFeedback(),
   }) async {
+    final note = feedback.note?.trim() ?? '';
     try {
       final response = await _authenticatedPut(
         Uri.parse('$baseUrl${ApiEndpoints.questionRating(quizId, questionId)}'),
         body: json.encode({
           'rating': rating,
-          if (reason != null && reason.trim().isNotEmpty) 'reason': reason,
+          if (feedback.reasons.isNotEmpty) 'reasons': feedback.reasons,
+          if (note.isNotEmpty) 'note': note,
         }),
       );
       _handleHttpResponse(response, 'save rating');
@@ -916,6 +919,58 @@ class ApiService {
       rethrow;
     } on Exception catch (e) {
       throw _handleException(e, 'load generation quota');
+    }
+  }
+
+  Future<GenerationPreferences> getGenerationPreferences() async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse('$baseUrl${ApiEndpoints.generationPreferences}'),
+      );
+      _handleHttpResponse(response, 'load generation preferences');
+      return GenerationPreferences.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load generation preferences');
+    }
+  }
+
+  Future<GenerationPreferences> updateGenerationPreferences({
+    required String instructions,
+    required bool learnFromRatings,
+  }) async {
+    try {
+      final response = await _authenticatedPut(
+        Uri.parse('$baseUrl${ApiEndpoints.generationPreferences}'),
+        body: json.encode({
+          'instructions': instructions,
+          'learn_from_ratings': learnFromRatings,
+        }),
+      );
+      _handleHttpResponse(response, 'save generation preferences');
+      return GenerationPreferences.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'save generation preferences');
+    }
+  }
+
+  Future<void> clearFeedbackLog() async {
+    try {
+      final response = await _authenticatedDelete(
+        Uri.parse('$baseUrl${ApiEndpoints.feedbackLog}'),
+      );
+      _handleHttpResponse(response, 'clear learned feedback');
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'clear learned feedback');
     }
   }
 

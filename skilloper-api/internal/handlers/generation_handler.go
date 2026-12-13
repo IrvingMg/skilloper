@@ -37,6 +37,40 @@ func (h *GenerationHandler) CreateGeneration(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gen)
 }
 
+// GetPreferences handles GET /users/me/generation-preferences
+func (h *GenerationHandler) GetPreferences(c *gin.Context) {
+	prefs, err := h.service.Preferences(middleware.GetUserID(c))
+	if err != nil {
+		h.errH.Handle(c, err, "get_generation_preferences")
+		return
+	}
+	c.JSON(http.StatusOK, prefs)
+}
+
+// UpdatePreferences handles PUT /users/me/generation-preferences
+func (h *GenerationHandler) UpdatePreferences(c *gin.Context) {
+	var req models.GenerationPreferencesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		h.errH.Handle(c, apperrors.ErrInvalidJSONFormat, "parse_generation_preferences")
+		return
+	}
+	prefs, err := h.service.UpdatePreferences(middleware.GetUserID(c), req)
+	if err != nil {
+		h.errH.Handle(c, err, "update_generation_preferences")
+		return
+	}
+	c.JSON(http.StatusOK, prefs)
+}
+
+// ClearFeedbackLog handles DELETE /users/me/feedback-log
+func (h *GenerationHandler) ClearFeedbackLog(c *gin.Context) {
+	if err := h.service.ClearFeedbackLog(middleware.GetUserID(c)); err != nil {
+		h.errH.Handle(c, err, "clear_feedback_log")
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 // GetGeneration handles GET /generations/:id
 func (h *GenerationHandler) GetGeneration(c *gin.Context) {
 	id, ok := h.parseID(c)

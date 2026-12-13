@@ -42,6 +42,9 @@ class ApiEndpoints {
   static const String userPassword = '/users/me/password';
   static const String userHistoryClearance = '/users/me/history-clearance';
   static const String userDeletion = '/users/me/deletion';
+  static const String generationPreferences =
+      '/users/me/generation-preferences';
+  static const String feedbackLog = '/users/me/feedback-log';
 
   // Signup and Invites
   static const String registration = '/registration';

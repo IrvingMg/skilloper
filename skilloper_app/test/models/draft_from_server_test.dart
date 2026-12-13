@@ -13,7 +13,8 @@ Map<String, dynamic> serverQuestion(
   'explanation': 'Because.',
   'alternative_questions': ['Rephrased $text'],
   'rating': null,
-  'rating_reason': null,
+  'rating_reasons': <String>[],
+  'rating_note': null,
 };
 
 Map<String, dynamic> draftResponse() => {
@@ -88,7 +89,8 @@ void main() {
             ...serverQuestion('Weak?'),
             'id': 2,
             'rating': 'down',
-            'rating_reason': 'unclear',
+            'rating_reasons': ['unclear_question', 'weak_explanation'],
+            'rating_note': 'says nothing new',
           },
         ],
       });
@@ -99,7 +101,29 @@ void main() {
       final draft = savedQuiz();
       expect(draft.questions[0].rating, 'up');
       expect(draft.questions[1].rating, 'down');
-      expect(draft.questions[1].ratingReason, 'unclear');
+      expect(draft.questions[1].ratingReasons, [
+        'unclear_question',
+        'weak_explanation',
+      ]);
+      expect(draft.questions[1].ratingNote, 'says nothing new');
+    });
+
+    test('counts the questions rated down as needing a fix', () {
+      final draft = savedQuiz();
+      expect(draft.needsFixingCount, 1);
+      draft.updateQuestion(1, draft.questions[1].copy()..question = 'Fixed?');
+      expect(draft.needsFixingCount, 0);
+    });
+
+    test('a thumbs down describes its reasons and note', () {
+      final draft = savedQuiz();
+      expect(
+        draft.questions[1].ratingDescription,
+        'Unclear question, Weak explanation: says nothing new',
+      );
+      expect(draft.questions[0].ratingDescription, '');
+      final noteOnly = draft.questions[1].copy()..ratingReasons = [];
+      expect(noteOnly.ratingDescription, 'says nothing new');
     });
 
     test('merged questions are appended and marked new', () {
@@ -124,7 +148,8 @@ void main() {
       expect(replaced.question, 'Better?');
       expect(replaced.isReplaced, isTrue);
       expect(replaced.rating, isNull);
-      expect(replaced.ratingReason, isNull);
+      expect(replaced.ratingReasons, isEmpty);
+      expect(replaced.ratingNote, isNull);
       final json = draft.toJson()['questions'] as List;
       expect((json[1] as Map).containsKey('rating'), isFalse);
     });
@@ -132,9 +157,14 @@ void main() {
     test('Ratings are kept through toJson', () {
       final json = savedQuiz().toJson()['questions'] as List;
       expect((json[0] as Map)['rating'], 'up');
-      expect((json[0] as Map).containsKey('rating_reason'), isFalse);
+      expect((json[0] as Map).containsKey('rating_reasons'), isFalse);
+      expect((json[0] as Map).containsKey('rating_note'), isFalse);
       expect((json[1] as Map)['rating'], 'down');
-      expect((json[1] as Map)['rating_reason'], 'unclear');
+      expect((json[1] as Map)['rating_reasons'], [
+        'unclear_question',
+        'weak_explanation',
+      ]);
+      expect((json[1] as Map)['rating_note'], 'says nothing new');
     });
 
     test('editing a question clears its Rating', () {
@@ -144,7 +174,8 @@ void main() {
 
       expect(draft.questions[1].question, 'Clearer?');
       expect(draft.questions[1].rating, isNull);
-      expect(draft.questions[1].ratingReason, isNull);
+      expect(draft.questions[1].ratingReasons, isEmpty);
+      expect(draft.questions[1].ratingNote, isNull);
     });
 
     test('saving an unchanged question keeps its Rating', () {
@@ -175,7 +206,7 @@ void main() {
       expect(body['question_count'], 3);
       expect(body['focus'], 'TCP');
       expect(body['max_options'], 4);
-      expect(body.containsKey('quiz_id'), isFalse);
+      expect(body['quiz_id'], 7);
       final questions = sentQuestions(body);
       expect(questions.map((q) => q['question']), [
         'Liked?',
@@ -216,6 +247,16 @@ void main() {
         'Second?',
       ]);
       expect(sentQuestions(body)[0]['rating'], 'up');
+      expect(body.containsKey('quiz_id'), isFalse);
+    });
+
+    test('a new Draft names its collection to generations', () {
+      final draft = DraftQuiz.fromDraftJson(draftResponse())..collectionId = 3;
+      expect(draft.regenerateRequest(0, studyNotes: 'n')['collection_id'], 3);
+      expect(
+        draft.generateMoreRequest(studyNotes: 'n', count: 1)['collection_id'],
+        3,
+      );
     });
 
     test('an unfinished question can still be regenerated', () {

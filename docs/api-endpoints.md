@@ -30,6 +30,7 @@ All other endpoints require a valid JWT token:
 - `PUT /users/me/password` - Update password
 - `POST /users/me/history-clearance` - Clear quiz history
 - `POST /users/me/deletion` - Delete account
+- `GET`/`PUT /users/me/generation-preferences`, `DELETE /users/me/feedback-log` - Generation preferences
 - `DELETE /sessions` - Logout
 - All quiz endpoints (`/quizzes/*`)
 - All attempt endpoints (`/attempts/*`)
@@ -475,7 +476,7 @@ curl -X POST http://localhost:8080/api/v1/quizzes \
 - `collection_id` (optional): put the new quiz in one of your collections.
 - `generation_id` (optional): the completed `new` Generation the Draft came from. It is marked `saved` so Resume no longer offers it; nothing is copied from it. Errors: `GENERATION_NOT_FOUND`, `GENERATION_NOT_COMPLETED`, `GENERATION_ALREADY_SAVED`.
 
-Ratings sent on create are ignored.
+Ratings sent with each question (`rating`, `rating_reasons`, `rating_note`) are kept, so Ratings given while reviewing a Draft survive saving it.
 
 ### Dry Run (Preview an Import or Draft)
 
@@ -495,7 +496,7 @@ curl -X POST "http://localhost:8080/api/v1/quizzes?dry_run=true" \
   "type": "practice",
   "max_options": 4,
   "questions": [
-    {"question_type": "single_choice", "question": "Transport protocol?", "options": ["HTTP", "TCP"], "correct_answers": [1], "rating": null, "rating_reason": null}
+    {"question_type": "single_choice", "question": "Transport protocol?", "options": ["HTTP", "TCP"], "correct_answers": [1], "rating": null, "rating_reasons": [], "rating_note": null}
   ]
 }
 ```
@@ -506,7 +507,7 @@ curl http://localhost:8080/api/v1/quizzes/1 \
   -H "Authorization: Bearer <token>"
 ```
 
-Each question includes its `rating` (`"up"`, `"down"` or `null`). The edit view (`?view=edit`) also returns `rating_reason` per question.
+Each question includes its `rating` (`"up"`, `"down"` or `null`), its `rating_reasons` (a list of reason codes) and its `rating_note`, in both the play and edit views.
 
 ### Update Quiz
 ```bash
@@ -516,7 +517,9 @@ curl -X PUT http://localhost:8080/api/v1/quizzes/1 \
   -d @updated-quiz.json
 ```
 
-Saving replaces all questions (question IDs change). To keep Ratings, send `rating` and `rating_reason` with each question; omit them to clear a Rating.
+Saving replaces all questions (question IDs change). To keep Ratings, send `rating`, `rating_reasons` and `rating_note` with each question; omit them to clear a Rating.
+
+A question rated `down` before the save whose content no longer appears among the saved questions (it was edited, regenerated or removed) counts as fixed: its reasons and note are added to the owner's feedback log (see [Generation Preferences](#generation-preferences)). Removing or changing a Rating alone adds nothing.
 
 ### Rate a Question
 
@@ -526,15 +529,15 @@ Owner only. Works during an attempt, since question IDs are stable until the qui
 curl -X PUT http://localhost:8080/api/v1/quizzes/1/questions/7/rating \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <token>" \
-  -d '{"rating": "down", "reason": "wrong answer"}'
+  -d '{"rating": "down", "reasons": ["too_easy", "weak_explanation"], "note": "just restates the answer"}'
 
 curl -X DELETE http://localhost:8080/api/v1/quizzes/1/questions/7/rating \
   -H "Authorization: Bearer <token>"
 ```
 
-`rating` is `up` or `down`. `reason` (max 500 characters) is kept only with `down`. Errors: `INVALID_RATING`, `NOT_QUIZ_OWNER`, `QUESTION_NOT_FOUND`.
+`rating` is `up` or `down`. `reasons` and `note` (max 500 characters) are kept only with `down`. Reason codes: `wrong_answer`, `unclear_question`, `weak_explanation`, `too_easy`, `too_hard`, `off_topic`, `guessable`, `duplicate`. Errors: `INVALID_RATING` (also for an unknown reason code), `RATING_NOTE_TOO_LONG`, `NOT_QUIZ_OWNER`, `QUESTION_NOT_FOUND`.
 
-Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answer's current question `rating` and `rating_reason` (`null` if the question was since replaced).
+Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answer's current question `rating`, `rating_reasons` and `rating_note` (`null` and `[]` if the question was since replaced).
 
 ### Generate a Quiz from Study Notes
 
@@ -557,7 +560,10 @@ curl -X POST http://localhost:8080/api/v1/generations \
 ```
 
 - `kind` is required: `new`, `more` or `regenerate` (`INVALID_GENERATION_KIND`).
-- `questions` (more and regenerate) are the Draft's current questions in the internal format, each with its `rating` as `PUT /quizzes/{id}` takes it. Questions rated `up` are sent to the Provider as liked examples, the rest as questions to avoid. It may be empty, and holds at most 100 questions (`TOO_MANY_QUESTIONS`).
+- `questions` (more and regenerate) are the Draft's current questions in the internal format, each with its `rating`, `rating_reasons` and `rating_note` as `PUT /quizzes/{id}` takes them. Questions rated `up` are sent to the Provider as liked examples, questions rated `down` with their reasons and note as examples to avoid, and the rest as questions not to repeat. It may be empty, and holds at most 100 questions (`TOO_MANY_QUESTIONS`).
+- `reason` (regenerate) stays free text; the app builds it from the question's reasons and note.
+- `quiz_id` (optional): the saved quiz being edited. `collection_id` (optional): a new Draft's collection. They decide which Ratings come from "other quizzes" and which collection's liked questions come first. Errors: `QUIZ_NOT_FOUND`, `NOT_QUIZ_OWNER`, `COLLECTION_NOT_FOUND`, `NOT_COLLECTION_OWNER`.
+- Every Generation also carries the user's saved generation instructions. With `learn_from_ratings` on, it carries what the user usually dislikes (reason counts and the last 10 notes, from Ratings on other quizzes and the feedback log) and up to 5 thumbs-up questions from other quizzes (same collection first, then newest).
 
 **Response (`202`):** `{"id": 12, "kind": "new", "status": "pending", ...}`
 
@@ -593,7 +599,7 @@ Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=
 | `GENERATION_ALREADY_PENDING` | 409 | User already has a Generation running |
 | `STUDY_NOTES_REQUIRED` | 400 | Empty Study Notes |
 | `STUDY_NOTES_TOO_LARGE` | 400 | Study Notes over `GENERATION_MAX_NOTES_BYTES` (after removing images) |
-| `GENERATION_INPUT_TOO_LARGE` | 400 | Study Notes, focus and the question being replaced are over `GENERATION_MAX_INPUT_BYTES` on their own. Otherwise the oldest existing questions are left out to fit, liked ones last |
+| `GENERATION_INPUT_TOO_LARGE` | 400 | Study Notes, focus, generation instructions and the question being replaced are over `GENERATION_MAX_INPUT_BYTES` on their own. Otherwise parts are left out to fit, lowest priority first: liked questions from other quizzes, then what the user usually dislikes, then the quiz's other questions (oldest first), its thumbs-down questions, its thumbs-up questions |
 | `INVALID_GENERATION_KIND` | 400 | `kind` missing or not `new`, `more` or `regenerate` |
 | `INVALID_QUESTION`, `TOO_MANY_ALTERNATIVE_QUESTIONS`, `TOO_MANY_EXTRA_WRONG_ANSWERS`, `OPTION_WORDINGS_LENGTH` | 400 | The `question` to regenerate or one of `questions` is over the [question limits](quiz-schema.md#limits) |
 | `TOO_MANY_QUESTIONS` | 400 | `questions` holds more than the per-quiz limit |
@@ -614,6 +620,30 @@ curl http://localhost:8080/api/v1/generations/quota \
 
 - The quota is a rolling 24-hour window over counted Generations (completed ones, and failed ones the Provider replied to), saved or not, discarded ones included. `next_available_at` is when the oldest counted Generation leaves the window, freeing its questions; it is omitted when nothing is used.
 - Admins get `{"unlimited": true}` with no other fields.
+- Refused with `GENERATION_DISABLED` or `PREMIUM_REQUIRED`, like `POST /generations`.
+
+### Generation Preferences
+
+```bash
+curl http://localhost:8080/api/v1/users/me/generation-preferences \
+  -H "Authorization: Bearer $TOKEN"
+
+curl -X PUT http://localhost:8080/api/v1/users/me/generation-preferences \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"instructions": "Prefer scenario questions, keep explanations short.", "learn_from_ratings": true}'
+
+curl -X DELETE http://localhost:8080/api/v1/users/me/feedback-log \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+```json
+{"instructions": "Prefer scenario questions, keep explanations short.", "learn_from_ratings": true, "preview": "## What The User Usually Dislikes\n\n..."}
+```
+
+- `instructions` (up to 1,000 characters, `INSTRUCTIONS_TOO_LONG`) are sent with every Generation. `learn_from_ratings` (default `true`) lets Ratings from other quizzes shape Generations; the current quiz's own Ratings are always used.
+- `preview` is the text the user's Ratings add to the prompt for a new quiz: what they usually dislike and their liked questions from other quizzes.
+- The feedback log keeps the reasons and note of each thumbs-down question that was fixed (not the question), the last 200 per user. It survives deleting the quiz and clearing quiz history, and is deleted with the account. `DELETE /users/me/feedback-log` empties it (`204`).
 - Refused with `GENERATION_DISABLED` or `PREMIUM_REQUIRED`, like `POST /generations`.
 
 ### Delete Quiz
@@ -997,7 +1027,7 @@ The API returns structured error responses:
 | `INVALID_INVITE` | The invite code is missing, wrong, used, expired or revoked |
 | `REGISTRATION_CLOSED` | Signup is closed (`REGISTRATION_MODE=closed`) |
 | `INVITE_NOT_FOUND` | No pending Invite with that ID |
-| `INVALID_RATING` | Rating is not `up` or `down` |
+| `INVALID_RATING` | Rating is not `up` or `down`, or a reason code is unknown |
 | `GENERATION_NOT_FOUND` | Generation doesn't exist or isn't yours |
 | `TOO_MANY_ALTERNATIVE_QUESTIONS` / `TOO_MANY_EXTRA_WRONG_ANSWERS` / `TOO_MANY_QUESTIONS` | A limit from [quiz-schema.md](quiz-schema.md#limits) was exceeded |
 | `GENERATION_*`, `STUDY_NOTES_*` | See [Generate a Quiz from Study Notes](#generate-a-quiz-from-study-notes) |

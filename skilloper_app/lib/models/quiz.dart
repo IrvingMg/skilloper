@@ -1,4 +1,5 @@
 import 'collection.dart';
+import 'rating.dart';
 
 class Question {
   final int id;
@@ -13,7 +14,8 @@ class Question {
   final List<String>? extraWrongAnswers;
   final List<List<String>>? optionWordings;
   final String? rating;
-  final String? ratingReason;
+  final List<String> ratingReasons;
+  final String? ratingNote;
 
   const Question({
     required this.id,
@@ -28,7 +30,8 @@ class Question {
     this.extraWrongAnswers,
     this.optionWordings,
     this.rating,
-    this.ratingReason,
+    this.ratingReasons = const [],
+    this.ratingNote,
   });
 
   factory Question.fromJson(Map<String, dynamic> json) {
@@ -67,7 +70,8 @@ class Question {
                 .toList()
           : null,
       rating: json['rating'] as String?,
-      ratingReason: json['rating_reason'] as String?,
+      ratingReasons: parseRatingReasons(json['rating_reasons']),
+      ratingNote: json['rating_note'] as String?,
     );
   }
 

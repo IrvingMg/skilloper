@@ -544,6 +544,9 @@ func (s *AuthService) DeleteAccount(userID uint, password, clientIP string) erro
 		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&models.Generation{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("user_id = ?", userID).Delete(&models.FeedbackLogEntry{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Model(&models.Invite{}).Where("used_by_id = ?", userID).Update("used_by_id", nil).Error; err != nil {
 			return err
 		}

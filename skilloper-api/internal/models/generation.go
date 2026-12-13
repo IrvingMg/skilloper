@@ -58,6 +58,10 @@ type CreateGenerationRequest struct {
 	Questions     []QuestionRequest `json:"questions,omitempty"`
 	Question      *QuestionRequest  `json:"question,omitempty"`
 	Reason        string            `json:"reason,omitempty"`
+	// QuizID names the saved quiz being edited, CollectionID a new Draft's collection:
+	// they decide which Ratings come from other quizzes.
+	QuizID       *uint `json:"quiz_id,omitempty"`
+	CollectionID *uint `json:"collection_id,omitempty"`
 }
 
 type GenerationResponse struct {

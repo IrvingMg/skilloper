@@ -13,10 +13,16 @@ const (
 	MaxAlternativeQuestions = 10
 	MaxExtraWrongAnswers    = 20
 
-	MaxRatingReasonLength = 500
+	MaxRatingNoteLength = 500
 
 	MaxGenerationFocusLength  = 500
 	MaxGenerationReasonLength = 500
+
+	// MaxGenerationInstructionsLength counts characters, not bytes.
+	MaxGenerationInstructionsLength = 1000
+	MaxFeedbackLogEntries           = 200
+	MaxUsualDislikeNotes            = 10
+	MaxLikedFromOtherQuizzes        = 5
 
 	StaleAttemptHours = 24
 

@@ -19,6 +19,8 @@ class QuizLimits {
   // Alternative fields (for question variety)
   static const int maxAlternativeQuestions = 10;
   static const int maxAlternativeOptions = 20;
+
+  static const int maxRatingNoteLength = 500;
 }
 
 // Quiz generation limits (server defaults; the server has the final say)
@@ -29,6 +31,7 @@ class GenerationLimits {
   static const int maxQuestions = 30;
   static const int defaultQuestions = 10;
   static const int maxFocusLength = 500;
+  static const int maxInstructionsLength = 1000;
 
   /// Rough size of a printed page of plain text, for the size indicator.
   static const int bytesPerPage = 3000;

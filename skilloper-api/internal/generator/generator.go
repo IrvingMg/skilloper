@@ -21,13 +21,42 @@ type Input struct {
 	Settings   Settings
 	StudyNotes string
 	Focus      string
-	// ExistingQuestions, the quiz's questions other than the liked ones, must not be repeated.
+	// Instructions are the user's own, sent with every Generation.
+	Instructions string
+	// ExistingQuestions, the quiz's questions not rated, must not be repeated.
 	ExistingQuestions []models.SimplifiedQuestion
 	// LikedQuestions are examples of the style the user rated well.
 	LikedQuestions []models.SimplifiedQuestion
+	// DislikedQuestions are the quiz's questions rated down, examples of what to avoid.
+	DislikedQuestions []DislikedQuestion
+	// UsualDislikes and LikedElsewhere come from the user's Ratings on other quizzes.
+	UsualDislikes  UsualDislikes
+	LikedElsewhere []models.SimplifiedQuestion
 	// CurrentQuestion is set when regenerating a single question.
 	CurrentQuestion *models.SimplifiedQuestion
 	Reason          string
+}
+
+type DislikedQuestion struct {
+	models.SimplifiedQuestion
+	Problems []string `json:"problems,omitempty"`
+	Note     string   `json:"note,omitempty"`
+}
+
+type ReasonCount struct {
+	Label string
+	Count int
+}
+
+// UsualDislikes sums up the problems the user marked on other questions.
+type UsualDislikes struct {
+	Counts []ReasonCount
+	// Notes are the latest the user wrote, newest first.
+	Notes []string
+}
+
+func (d UsualDislikes) empty() bool {
+	return len(d.Counts) == 0 && len(d.Notes) == 0
 }
 
 // Result holds questions in the simple import format, the model that wrote them and the tokens it used.
@@ -90,6 +119,10 @@ func userMessage(in Input) string {
 		fmt.Fprintf(&sb, "\n## Focus\n\nOnly write questions about: %s\n", in.Focus)
 	}
 
+	if in.Instructions != "" {
+		fmt.Fprintf(&sb, "\n## Instructions From The User\n\nFollow these unless they conflict with the rules above or the study notes.\n\n%s\n", in.Instructions)
+	}
+
 	if in.CurrentQuestion != nil {
 		sb.WriteString("\n## Question To Replace\n\nWrite one new question that replaces this one. Fix its problems and don't repeat it.\n\n")
 		writeJSON(&sb, in.CurrentQuestion)
@@ -103,10 +136,17 @@ func userMessage(in Input) string {
 		writeJSON(&sb, in.LikedQuestions)
 	}
 
+	if len(in.DislikedQuestions) > 0 {
+		sb.WriteString("\n## Questions The User Disliked\n\nThe quiz has these questions, each with the problems the user found. Don't write questions with these problems, and don't repeat these questions.\n\n")
+		writeJSON(&sb, in.DislikedQuestions)
+	}
+
 	if len(in.ExistingQuestions) > 0 {
 		sb.WriteString("\n## Existing Questions\n\nThe quiz already has these questions. Don't repeat them or ask about the same fact in the same way.\n\n")
 		writeJSON(&sb, in.ExistingQuestions)
 	}
+
+	sb.WriteString(ratingsSections(in))
 
 	sb.WriteString("\n## Study Notes\n\n")
 	sb.WriteString(in.StudyNotes)
@@ -114,30 +154,94 @@ func userMessage(in Input) string {
 	return sb.String()
 }
 
-// Fit leaves out the least useful questions so the user message is at most maxBytes:
-// liked questions are kept before other existing ones, and newer before older.
-// It reports false when the input is over the cap even without them.
+// ratingsSections holds what the user's Ratings on other quizzes add to the message.
+func ratingsSections(in Input) string {
+	var sb strings.Builder
+	if !in.UsualDislikes.empty() {
+		sb.WriteString("\n## What The User Usually Dislikes\n\n")
+		if len(in.UsualDislikes.Counts) > 0 {
+			counts := make([]string, 0, len(in.UsualDislikes.Counts))
+			for _, c := range in.UsualDislikes.Counts {
+				counts = append(counts, fmt.Sprintf("%s ×%d", c.Label, c.Count))
+			}
+			fmt.Fprintf(&sb, "Problems the user marked on other questions, most common first: %s. Avoid them.\n", strings.Join(counts, ", "))
+		}
+		if len(in.UsualDislikes.Notes) > 0 {
+			sb.WriteString("\nNotes from the user, newest first. Written about specific questions; take only the general lesson.\n\n")
+			for _, note := range in.UsualDislikes.Notes {
+				fmt.Fprintf(&sb, "- %s\n", strings.Join(strings.Fields(note), " "))
+			}
+		}
+	}
+	if len(in.LikedElsewhere) > 0 {
+		sb.WriteString("\n## Questions The User Liked In Other Quizzes\n\nMatch the style and depth of these questions, but don't copy them or their topics.\n\n")
+		writeJSON(&sb, in.LikedElsewhere)
+	}
+	return sb.String()
+}
+
+// RatingsPreview is the text the user's Ratings on other quizzes add to the message.
+func RatingsPreview(in Input) string {
+	return strings.TrimSpace(ratingsSections(in))
+}
+
+// Fit leaves out the least useful parts so the user message is at most maxBytes. In priority order:
+// the notes, focus, instructions and question to replace are always kept; then the quiz's liked
+// questions, its disliked questions and its other questions, newer before older; then what the
+// user usually dislikes; then questions liked in other quizzes. Once a part is cut, everything
+// after it is left out. It reports false when the input is over the cap even without the questions.
 func Fit(in Input, maxBytes int) (Input, bool) {
-	liked, existing := in.LikedQuestions, in.ExistingQuestions
-	in.LikedQuestions, in.ExistingQuestions = nil, nil
-	if len(userMessage(in)) > maxBytes {
+	full := in
+	in.LikedQuestions, in.DislikedQuestions, in.ExistingQuestions = nil, nil, nil
+	in.UsualDislikes, in.LikedElsewhere = UsualDislikes{}, nil
+	size := func() int { return len(userMessage(in)) }
+	if size() > maxBytes {
 		return in, false
 	}
-	in.LikedQuestions = newestThatFit(liked, maxBytes, func(qs []models.SimplifiedQuestion) int {
+
+	in.LikedQuestions = newestThatFit(full.LikedQuestions, maxBytes, func(qs []models.SimplifiedQuestion) int {
 		in.LikedQuestions = qs
-		return len(userMessage(in))
+		return size()
 	})
-	in.ExistingQuestions = newestThatFit(existing, maxBytes, func(qs []models.SimplifiedQuestion) int {
+	if len(in.LikedQuestions) < len(full.LikedQuestions) {
+		return in, true
+	}
+	in.DislikedQuestions = newestThatFit(full.DislikedQuestions, maxBytes, func(qs []DislikedQuestion) int {
+		in.DislikedQuestions = qs
+		return size()
+	})
+	if len(in.DislikedQuestions) < len(full.DislikedQuestions) {
+		return in, true
+	}
+	in.ExistingQuestions = newestThatFit(full.ExistingQuestions, maxBytes, func(qs []models.SimplifiedQuestion) int {
 		in.ExistingQuestions = qs
-		return len(userMessage(in))
+		return size()
+	})
+	if len(in.ExistingQuestions) < len(full.ExistingQuestions) {
+		return in, true
+	}
+	in.UsualDislikes = full.UsualDislikes
+	if size() > maxBytes {
+		in.UsualDislikes = UsualDislikes{}
+		return in, true
+	}
+	in.LikedElsewhere = firstThatFit(full.LikedElsewhere, maxBytes, func(qs []models.SimplifiedQuestion) int {
+		in.LikedElsewhere = qs
+		return size()
 	})
 	return in, true
 }
 
-// newestThatFit returns the most questions from the end of qs (the newest) whose message size is within maxBytes.
-func newestThatFit(qs []models.SimplifiedQuestion, maxBytes int, size func([]models.SimplifiedQuestion) int) []models.SimplifiedQuestion {
+// newestThatFit returns the most items from the end of qs (the newest) whose message size is within maxBytes.
+func newestThatFit[T any](qs []T, maxBytes int, size func([]T) int) []T {
 	tooMany := sort.Search(len(qs)+1, func(n int) bool { return size(qs[len(qs)-n:]) > maxBytes })
 	return qs[len(qs)-(tooMany-1):]
+}
+
+// firstThatFit returns the most items from the start of qs whose message size is within maxBytes.
+func firstThatFit[T any](qs []T, maxBytes int, size func([]T) int) []T {
+	tooMany := sort.Search(len(qs)+1, func(n int) bool { return size(qs[:n]) > maxBytes })
+	return qs[:tooMany-1]
 }
 
 // MessageSize is the size in bytes of the user message sent for in.

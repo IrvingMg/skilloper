@@ -97,7 +97,8 @@ type AttemptAnswerResponse struct {
 	Options        []string `json:"options"`
 	IsCorrect      bool     `json:"is_correct"`
 	Rating         *string  `json:"rating"`
-	RatingReason   *string  `json:"rating_reason"`
+	RatingReasons  []string `json:"rating_reasons"`
+	RatingNote     *string  `json:"rating_note"`
 }
 
 // DisplayedQuestionData contains the randomized question text and options shown to the user

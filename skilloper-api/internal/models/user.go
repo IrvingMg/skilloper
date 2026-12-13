@@ -13,8 +13,12 @@ type User struct {
 	IsAdmin             bool       `json:"is_admin" gorm:"default:false"`
 	Plan                string     `json:"plan" gorm:"not null;default:'free';size:10"`
 	TokensInvalidatedAt *time.Time `json:"-" gorm:"index"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	// GenerationInstructions are sent with every Generation.
+	GenerationInstructions string `json:"-" gorm:"not null;default:''"`
+	// LearnFromRatings lets Ratings from other quizzes shape Generations.
+	LearnFromRatings bool      `json:"-" gorm:"not null;default:true"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // TokenBlacklist stores invalidated tokens for logout

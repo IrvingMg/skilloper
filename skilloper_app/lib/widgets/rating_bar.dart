@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/rating.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/date_formatter.dart';
 import '../utils/snackbar_helper.dart';
-
-const _quickReasons = ['Wrong answer', 'Unclear', 'Too easy', 'Off-topic'];
+import 'rating_reasons_dialog.dart';
 
 /// Thumbs up / thumbs down Rating for a question whose answer has been revealed.
 /// Tapping the active thumb clears the Rating.
@@ -54,15 +54,18 @@ class _RatingBarState extends State<RatingBar> {
       return;
     }
     if (rating == 'down') {
-      final reason = await _askReason();
-      if (reason == null || !mounted) return;
-      await _save('down', reason: reason);
+      final feedback = await showRatingReasonsDialog(context);
+      if (feedback == null || !mounted) return;
+      await _save('down', feedback: feedback);
       return;
     }
     await _save('up');
   }
 
-  Future<void> _save(String? rating, {String? reason}) async {
+  Future<void> _save(
+    String? rating, {
+    RatingFeedback feedback = const RatingFeedback(),
+  }) async {
     final previous = _rating;
     setState(() {
       _saving = true;
@@ -76,7 +79,7 @@ class _RatingBarState extends State<RatingBar> {
           widget.quizId,
           widget.questionId,
           rating,
-          reason: reason,
+          feedback: feedback,
         );
       }
       widget.onChanged?.call(rating);
@@ -88,59 +91,6 @@ class _RatingBarState extends State<RatingBar> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-  }
-
-  Future<String?> _askReason() {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          scrollable: true,
-          title: const Text("What's wrong with this question?"),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final reason in _quickReasons)
-                    ChoiceChip(
-                      label: Text(reason),
-                      selected: controller.text == reason,
-                      onSelected: (_) =>
-                          setState(() => controller.text = reason),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: controller,
-                maxLength: 500,
-                maxLines: 2,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  hintText: 'Optional details',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context, controller.text.trim()),
-              child: const Text('Mark to fix'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override

@@ -98,16 +98,9 @@ type generationRequest struct {
 }
 
 func (s *GenerationService) Create(userID uint, req models.CreateGenerationRequest) (*models.GenerationResponse, error) {
-	if !s.cfg.Enabled || s.generator == nil {
-		return nil, apperrors.ErrGenerationDisabled
-	}
-
-	var user models.User
-	if err := s.db.First(&user, userID).Error; err != nil {
-		return nil, apperrors.ErrUnauthorized
-	}
-	if !user.IsPremium() {
-		return nil, apperrors.ErrPremiumRequired
+	user, err := s.generationUser(userID)
+	if err != nil {
+		return nil, err
 	}
 
 	if len(req.Focus) > models.MaxGenerationFocusLength {
@@ -119,6 +112,17 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 
 	s.deleteExpired()
 
+	scope, err := resolveRatingScope(s.db, userID, req)
+	if err != nil {
+		return nil, err
+	}
+	var learned generator.Input
+	if user.LearnFromRatings {
+		if learned, err = s.learnedFromRatings(userID, scope); err != nil {
+			return nil, err
+		}
+	}
+
 	gen := models.Generation{
 		UserID:   userID,
 		Provider: s.cfg.Provider,
@@ -128,7 +132,7 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 	}
 
 	var request *generationRequest
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if err := lockUser(tx, userID); err != nil {
 			return err
 		}
@@ -136,6 +140,9 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 		if request, err = s.prepare(&gen, req); err != nil {
 			return err
 		}
+		request.input.Instructions = user.GenerationInstructions
+		request.input.UsualDislikes = learned.UsualDislikes
+		request.input.LikedElsewhere = learned.LikedElsewhere
 		if err := s.fitInput(request); err != nil {
 			return err
 		}
@@ -195,15 +202,9 @@ func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested int) 
 
 // Quota reports how many questions the user may still generate in the rolling 24-hour window.
 func (s *GenerationService) Quota(userID uint) (*models.GenerationQuotaResponse, error) {
-	if !s.cfg.Enabled || s.generator == nil {
-		return nil, apperrors.ErrGenerationDisabled
-	}
-	var user models.User
-	if err := s.db.First(&user, userID).Error; err != nil {
-		return nil, apperrors.ErrUnauthorized
-	}
-	if !user.IsPremium() {
-		return nil, apperrors.ErrPremiumRequired
+	user, err := s.generationUser(userID)
+	if err != nil {
+		return nil, err
 	}
 	if user.IsAdmin {
 		return &models.GenerationQuotaResponse{Unlimited: true}, nil
@@ -239,7 +240,7 @@ func (s *GenerationService) fitInput(request *generationRequest) error {
 	fitted, ok := generator.Fit(request.input, s.cfg.MaxInputBytes)
 	if !ok {
 		return apperrors.NewValidationError("GENERATION_INPUT_TOO_LARGE",
-			fmt.Sprintf("the study notes, focus and question to replace are %d KB, the limit is %d KB",
+			fmt.Sprintf("the study notes, focus, generation instructions and question to replace are %d KB, the limit is %d KB",
 				(generator.MessageSize(fitted)+1023)/1024, s.cfg.MaxInputBytes/1024))
 	}
 	request.input = fitted
@@ -319,7 +320,8 @@ func (s *GenerationService) studyNotes(given *string) (string, bool, error) {
 	return notes, stripped, nil
 }
 
-// addDraftQuestions sends the Draft's questions rated up as liked examples and the rest as questions to avoid.
+// addDraftQuestions sends the Draft's questions rated up as liked examples, those rated down with
+// their problems, and the rest as questions to avoid.
 func addDraftQuestions(input *generator.Input, questions []models.QuestionRequest) error {
 	if len(questions) > models.MaxQuestionsPerQuiz {
 		return apperrors.NewValidationError("TOO_MANY_QUESTIONS",
@@ -330,13 +332,35 @@ func addDraftQuestions(input *generator.Input, questions []models.QuestionReques
 		if err != nil {
 			return err
 		}
-		if q.Rating != nil && *q.Rating == models.RatingUp {
+		switch {
+		case q.Rating != nil && *q.Rating == models.RatingUp:
 			input.LikedQuestions = append(input.LikedQuestions, simple)
-		} else {
+		case q.Rating != nil && *q.Rating == models.RatingDown:
+			disliked, err := dislikedQuestion(simple, q)
+			if err != nil {
+				return err
+			}
+			input.DislikedQuestions = append(input.DislikedQuestions, disliked)
+		default:
 			input.ExistingQuestions = append(input.ExistingQuestions, simple)
 		}
 	}
 	return nil
+}
+
+func dislikedQuestion(simple models.SimplifiedQuestion, q models.QuestionRequest) (generator.DislikedQuestion, error) {
+	rating, err := normalizeRating(q.Rating, q.RatingReasons, q.RatingNote)
+	if err != nil {
+		return generator.DislikedQuestion{}, err
+	}
+	disliked := generator.DislikedQuestion{SimplifiedQuestion: simple}
+	for _, code := range parseReasonCodes(rating.reasons) {
+		disliked.Problems = append(disliked.Problems, models.RatingReasonLabel(code))
+	}
+	if rating.note != nil {
+		disliked.Note = *rating.note
+	}
+	return disliked, nil
 }
 
 func truncate(s string, maxLen int) string {

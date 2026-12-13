@@ -152,13 +152,13 @@ var (
 	ErrInvalidRating = &AppError{
 		Type:    ErrTypeValidation,
 		Code:    "INVALID_RATING",
-		Message: "rating must be 'up' or 'down'",
+		Message: "rating must be 'up' or 'down', with known reason codes",
 	}
 
-	ErrRatingReasonTooLong = &AppError{
+	ErrRatingNoteTooLong = &AppError{
 		Type:    ErrTypeValidation,
-		Code:    "RATING_REASON_TOO_LONG",
-		Message: "rating reason is too long",
+		Code:    "RATING_NOTE_TOO_LONG",
+		Message: "rating note is too long",
 	}
 
 	ErrUpdateRatingFailed = &AppError{
@@ -494,6 +494,12 @@ var (
 		Type:    ErrTypeValidation,
 		Code:    "REASON_TOO_LONG",
 		Message: "reason is too long",
+	}
+
+	ErrInstructionsTooLong = &AppError{
+		Type:    ErrTypeValidation,
+		Code:    "INSTRUCTIONS_TOO_LONG",
+		Message: "generation instructions are too long",
 	}
 
 	ErrInvalidGenerationFilter = &AppError{

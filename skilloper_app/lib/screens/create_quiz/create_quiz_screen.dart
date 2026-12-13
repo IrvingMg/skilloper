@@ -13,6 +13,7 @@ import '../../theme/app_icons.dart';
 import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/collection_picker.dart';
+import '../../widgets/rating_reasons_dialog.dart';
 import '../../widgets/slider_number_field.dart';
 import 'generation_dialogs.dart';
 import 'question_editor_dialog.dart';
@@ -65,6 +66,7 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   int _currentStep = 0;
   bool _isSubmitting = false;
   bool _isGenerating = false;
+  bool _needsFixingOnly = false;
   int _questionCount = GenerationLimits.defaultQuestions;
   List<FlatCollectionItem> _collections = [];
 
@@ -755,39 +757,70 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
               ),
             ),
           )
-        else
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _draft.questions.length,
-            onReorderItem: (oldIndex, newIndex) {
-              setState(() {
-                final q = _draft.questions.removeAt(oldIndex);
-                _draft.questions.insert(newIndex, q);
-              });
-            },
-            itemBuilder: (context, index) {
-              final q = _draft.questions[index];
-              return _QuestionCard(
-                // Use object identity for stable keys during reordering
-                key: ValueKey(identityHashCode(q)),
-                index: index,
-                question: q,
-                onEdit: () => _editQuestion(index),
-                onDelete: () => _deleteQuestion(index),
-                onRegenerate: _generationAvailable
-                    ? () => _regenerateQuestion(index)
-                    : null,
-                onClearRating: () => setState(
-                  () => q
-                    ..rating = null
-                    ..ratingReason = null,
-                ),
-              );
-            },
-          ),
+        else ...[
+          if (_draft.needsFixingCount > 0) ...[
+            FilterChip(
+              avatar: const Icon(Icons.thumb_down_outlined, size: 16),
+              label: Text('Needs fixing (${_draft.needsFixingCount})'),
+              selected: _needsFixingOnly,
+              onSelected: (on) => setState(() => _needsFixingOnly = on),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (_needsFixingOnly && _draft.needsFixingCount > 0)
+            Column(
+              children: [
+                for (var i = 0; i < _draft.questions.length; i++)
+                  if (_draft.questions[i].needsFixing) _questionCard(i),
+              ],
+            )
+          else
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _draft.questions.length,
+              onReorderItem: (oldIndex, newIndex) {
+                setState(() {
+                  final q = _draft.questions.removeAt(oldIndex);
+                  _draft.questions.insert(newIndex, q);
+                });
+              },
+              itemBuilder: (context, index) => _questionCard(index),
+            ),
+        ],
       ],
     );
+  }
+
+  Widget _questionCard(int index) {
+    final q = _draft.questions[index];
+    return _QuestionCard(
+      // Use object identity for stable keys during reordering
+      key: ValueKey(identityHashCode(q)),
+      index: index,
+      question: q,
+      onEdit: () => _editQuestion(index),
+      onDelete: () => _deleteQuestion(index),
+      onRegenerate: _generationAvailable
+          ? () => _regenerateQuestion(index)
+          : null,
+      onRate: (rating) => _rateQuestion(q, rating),
+    );
+  }
+
+  /// Tapping the filled thumb removes the Rating; a thumbs down asks for its reasons.
+  Future<void> _rateQuestion(DraftQuestion q, String rating) async {
+    if (q.rating == rating) {
+      setState(() => q.setRating(null));
+      return;
+    }
+    if (rating == 'up') {
+      setState(() => q.setRating('up'));
+      return;
+    }
+    final feedback = await showRatingReasonsDialog(context);
+    if (feedback == null || !mounted) return;
+    setState(() => q.setRating('down', feedback));
   }
 
   Widget _buildReviewStep() {
@@ -1258,14 +1291,14 @@ class _QuestionCard extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback? onRegenerate;
-  final VoidCallback onClearRating;
+  final ValueChanged<String> onRate;
 
   const _QuestionCard({
     required this.index,
     required this.question,
     required this.onEdit,
     required this.onDelete,
-    required this.onClearRating,
+    required this.onRate,
     this.onRegenerate,
     super.key,
   });
@@ -1311,15 +1344,23 @@ class _QuestionCard extends StatelessWidget {
             ),
           ],
         ),
-        subtitle: Text(
-          '${question.options.where((o) => o.isNotEmpty).length} options • ${question.isMultipleChoice ? "Multiple" : "Single"} choice',
-          style: const TextStyle(fontSize: 12, color: AppColors.textTertiary),
+        subtitle: Row(
+          children: [
+            Flexible(
+              child: Text(
+                '${question.options.where((o) => o.isNotEmpty).length} options • ${question.isMultipleChoice ? "Multiple" : "Single"} choice',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textTertiary,
+                ),
+              ),
+            ),
+            _RatingButtons(question: question, onRate: onRate),
+          ],
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (question.rating != null)
-              _RatingIcon(question: question, onClear: onClearRating),
             if (!question.isValid)
               Tooltip(
                 message: question.validationError ?? 'Invalid',
@@ -1383,27 +1424,43 @@ class _Badge extends StatelessWidget {
   }
 }
 
-class _RatingIcon extends StatelessWidget {
+class _RatingButtons extends StatelessWidget {
   final DraftQuestion question;
-  final VoidCallback onClear;
+  final ValueChanged<String> onRate;
 
-  const _RatingIcon({required this.question, required this.onClear});
+  const _RatingButtons({required this.question, required this.onRate});
 
   @override
   Widget build(BuildContext context) {
     final isUp = question.rating == 'up';
-    final reason = question.ratingReason;
-    final label = isUp
-        ? 'You rated this question thumbs up'
-        : 'Needs a fix${reason != null && reason.isNotEmpty ? ': $reason' : ''}';
-    return IconButton(
-      tooltip: '$label. Click to remove your rating',
-      onPressed: onClear,
-      icon: Icon(
-        isUp ? Icons.thumb_up : Icons.thumb_down,
-        size: AppIconSizes.md,
-        color: isUp ? AppColors.success : AppColors.error,
-      ),
+    final isDown = question.needsFixing;
+    final description = question.ratingDescription;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: isUp ? 'Remove thumbs up' : 'Good question',
+          onPressed: () => onRate('up'),
+          icon: Icon(
+            isUp ? Icons.thumb_up : Icons.thumb_up_outlined,
+            size: AppIconSizes.sm,
+            color: isUp ? AppColors.success : AppColors.textTertiary,
+          ),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: isDown
+              ? 'Needs a fix${description.isNotEmpty ? ': $description' : ''}. Click to remove'
+              : 'Needs a fix',
+          onPressed: () => onRate('down'),
+          icon: Icon(
+            isDown ? Icons.thumb_down : Icons.thumb_down_outlined,
+            size: AppIconSizes.sm,
+            color: isDown ? AppColors.error : AppColors.textTertiary,
+          ),
+        ),
+      ],
     );
   }
 }

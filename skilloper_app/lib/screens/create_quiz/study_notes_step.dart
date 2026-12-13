@@ -280,7 +280,7 @@ class _StudyNotesInputState extends State<StudyNotesInput> {
         _Notice(
           icon: Icons.privacy_tip_outlined,
           text:
-              "Your notes are sent to ${AuthService().currentUser?.generationProvider ?? 'the AI provider'} to write the questions. Skilloper doesn't store them.",
+              "Your notes, your generation instructions and what you've told us through Ratings are sent to ${AuthService().currentUser?.generationProvider ?? 'the AI provider'} to write the questions. Skilloper doesn't store your notes.",
         ),
       ],
     );

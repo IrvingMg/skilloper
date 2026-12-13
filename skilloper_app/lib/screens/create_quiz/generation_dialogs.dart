@@ -111,8 +111,11 @@ Future<String?> showRegenerateDialog(
     if (proceed != true || !context.mounted) return null;
   }
 
+  final description = question.ratingDescription;
   final reason = TextEditingController(
-    text: question.rating == 'down' ? (question.ratingReason ?? '') : '',
+    text: description.length > GenerationLimits.maxFocusLength
+        ? description.substring(0, GenerationLimits.maxFocusLength)
+        : description,
   );
   return showDialog<String>(
     context: context,

@@ -22,7 +22,7 @@ A user's named group of **Quizzes**, which can sit inside another **Collection**
 _Avoid_: Folder, category, tag
 
 **Rating**:
-A user's current thumbs up or thumbs down on a **Question**, given once its correct answer has been revealed. A thumbs down marks it as needing a fix and may carry a reason; a thumbs up marks it as an example of what good **Questions** look like.
+A user's current thumbs up or thumbs down on a **Question**, given once its correct answer has been revealed or while reviewing a **Draft**. A thumbs down marks it as needing a fix and may carry several quick reasons and a note; a thumbs up marks it as an example of what good **Questions** look like. When a thumbs-down **Question** is fixed, its reasons and note are kept in the user's feedback log so later **Generations** still learn from them.
 _Avoid_: Flag, feedback, vote, like
 
 ### Generation

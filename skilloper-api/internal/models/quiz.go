@@ -18,6 +18,28 @@ const (
 	RatingDown = "down"
 )
 
+// RatingReasonCodes are the quick reasons a thumbs down can carry, in display order.
+var RatingReasonCodes = []string{
+	"wrong_answer", "unclear_question", "weak_explanation", "too_easy",
+	"too_hard", "off_topic", "guessable", "duplicate",
+}
+
+var ratingReasonLabels = map[string]string{
+	"wrong_answer":     "Wrong answer",
+	"unclear_question": "Unclear question",
+	"weak_explanation": "Weak explanation",
+	"too_easy":         "Too easy",
+	"too_hard":         "Too hard",
+	"off_topic":        "Off-topic",
+	"guessable":        "Guessable",
+	"duplicate":        "Duplicate",
+}
+
+// RatingReasonLabel returns the label of a reason code, or "" for an unknown code.
+func RatingReasonLabel(code string) string {
+	return ratingReasonLabels[code]
+}
+
 type Quiz struct {
 	ID           uint       `json:"id" gorm:"primaryKey"`
 	UserID       uint       `json:"user_id" gorm:"not null;index;constraint:OnDelete:CASCADE"`
@@ -45,7 +67,8 @@ type Question struct {
 	OptionWordings       string    `json:"option_wordings"`
 	Explanation          string    `json:"explanation"`
 	Rating               *string   `json:"rating"`
-	RatingReason         *string   `json:"rating_reason"`
+	RatingReasons        string    `json:"rating_reasons"` // JSON []string of reason codes
+	RatingNote           *string   `json:"rating_note"`
 	CreatedAt            time.Time `json:"created_at"`
 	UpdatedAt            time.Time `json:"updated_at"`
 }
@@ -171,7 +194,8 @@ type QuestionRequest struct {
 	OptionWordings       [][]string `json:"option_wordings,omitempty"`
 	Explanation          string     `json:"explanation,omitempty"`
 	Rating               *string    `json:"rating,omitempty"`
-	RatingReason         *string    `json:"rating_reason,omitempty"`
+	RatingReasons        []string   `json:"rating_reasons,omitempty"`
+	RatingNote           *string    `json:"rating_note,omitempty"`
 }
 
 type QuizSummary struct {
@@ -190,14 +214,16 @@ type QuizSummary struct {
 
 // questionResponseBase contains shared fields for question responses (unexported, for embedding only)
 type questionResponseBase struct {
-	ID           uint     `json:"id,omitempty"`
-	QuestionType string   `json:"question_type"`
-	Question     string   `json:"question"`
-	Code         string   `json:"code,omitempty"`
-	Language     string   `json:"language,omitempty"`
-	Options      []string `json:"options,omitempty"`
-	Explanation  string   `json:"explanation,omitempty"`
-	Rating       *string  `json:"rating"`
+	ID            uint     `json:"id,omitempty"`
+	QuestionType  string   `json:"question_type"`
+	Question      string   `json:"question"`
+	Code          string   `json:"code,omitempty"`
+	Language      string   `json:"language,omitempty"`
+	Options       []string `json:"options,omitempty"`
+	Explanation   string   `json:"explanation,omitempty"`
+	Rating        *string  `json:"rating"`
+	RatingReasons []string `json:"rating_reasons"`
+	RatingNote    *string  `json:"rating_note"`
 }
 
 // QuestionResponse is the response DTO for questions (answers hidden for quiz play)
@@ -213,7 +239,6 @@ type QuestionResponseWithAnswers struct {
 	AlternativeQuestions []string   `json:"alternative_questions,omitempty"`
 	ExtraWrongAnswers    []string   `json:"extra_wrong_answers,omitempty"`
 	OptionWordings       [][]string `json:"option_wordings,omitempty"`
-	RatingReason         *string    `json:"rating_reason"`
 }
 
 // quizResponseBase contains shared fields for quiz responses (unexported, for embedding only)
@@ -240,13 +265,15 @@ type QuizResponseWithAnswers struct {
 }
 
 type SetRatingRequest struct {
-	Rating string  `json:"rating"`
-	Reason *string `json:"reason,omitempty"`
+	Rating  string   `json:"rating"`
+	Reasons []string `json:"reasons,omitempty"`
+	Note    *string  `json:"note,omitempty"`
 }
 
 type RatingResponse struct {
-	Rating       string  `json:"rating"`
-	RatingReason *string `json:"rating_reason"`
+	Rating        string   `json:"rating"`
+	RatingReasons []string `json:"rating_reasons"`
+	RatingNote    *string  `json:"rating_note"`
 }
 
 // DraftQuizResponse is unsaved quiz content (dry run or Generation), shaped like the edit view without ids.

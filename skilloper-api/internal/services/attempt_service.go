@@ -442,7 +442,7 @@ func (s *AttemptService) currentRatings(answers []models.AttemptAnswer) map[uint
 		ids = append(ids, a.QuestionID)
 	}
 	var questions []models.Question
-	if err := s.db.Select("id", "rating", "rating_reason").Where("id IN ?", ids).Find(&questions).Error; err != nil {
+	if err := s.db.Select("id", "rating", "rating_reasons", "rating_note").Where("id IN ?", ids).Find(&questions).Error; err != nil {
 		s.log.Debug("Failed to load ratings", zap.Error(err))
 		return ratings
 	}
@@ -494,7 +494,8 @@ func (s *AttemptService) convertToResponse(attempt models.QuizAttempt) models.At
 			Options:        options,
 			IsCorrect:      answer.IsCorrect,
 			Rating:         ratings[answer.QuestionID].Rating,
-			RatingReason:   ratings[answer.QuestionID].RatingReason,
+			RatingReasons:  parseReasonCodes(ratings[answer.QuestionID].RatingReasons),
+			RatingNote:     ratings[answer.QuestionID].RatingNote,
 		})
 	}
 

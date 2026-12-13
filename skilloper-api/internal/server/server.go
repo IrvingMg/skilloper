@@ -193,6 +193,9 @@ func (s *Server) setupRoutes() {
 		protected.PUT("/users/me/password", s.authHandler.UpdatePassword)
 		protected.POST("/users/me/history-clearance", s.authHandler.ResetHistory)
 		protected.POST("/users/me/deletion", s.authHandler.DeleteAccount)
+		protected.GET("/users/me/generation-preferences", s.generationHandler.GetPreferences)
+		protected.PUT("/users/me/generation-preferences", s.generationHandler.UpdatePreferences)
+		protected.DELETE("/users/me/feedback-log", s.generationHandler.ClearFeedbackLog)
 		protected.DELETE("/sessions", s.authHandler.Logout)
 
 		// Admin routes

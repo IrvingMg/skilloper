@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -285,9 +286,6 @@ func (s *QuizService) Create(req models.CreateQuizRequest, userID uint) (*models
 	}
 	quiz.UserID = userID
 	quiz.CollectionID = req.CollectionID
-	for i := range quiz.Questions {
-		quiz.Questions[i].Rating, quiz.Questions[i].RatingReason = nil, nil
-	}
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
 		if req.CollectionID != nil {
@@ -374,6 +372,14 @@ func (s *QuizService) Update(id uint, req models.CreateQuizRequest, userID uint,
 		quiz.Description = prepared.Description
 		quiz.Type = prepared.Type
 		quiz.MaxOptions = prepared.MaxOptions
+
+		var old []models.Question
+		if err := tx.Where("quiz_id = ?", quiz.ID).Find(&old).Error; err != nil {
+			return apperrors.ErrFetchQuizFailed
+		}
+		if err := writeFeedbackLog(tx, quiz.UserID, fixedQuestions(old, prepared.Questions)); err != nil {
+			return apperrors.ErrUpdateQuizFailed
+		}
 
 		if err := tx.Where("quiz_id = ?", quiz.ID).Delete(&models.Question{}).Error; err != nil {
 			return apperrors.ErrDeleteQuestionsFailed
@@ -713,25 +719,52 @@ type validatedQuestion struct {
 	extraWrongAnswersJSON    string
 	optionWordingsJSON       string
 	correctAnswersJSON       string // JSON []int
-	rating                   *string
-	ratingReason             *string
+	rating                   normalizedRating
 }
 
-// normalizeRating validates a Rating; a reason is kept only with a thumbs down.
-func normalizeRating(rating *string, reason *string) (*string, *string, error) {
+type normalizedRating struct {
+	rating  *string
+	reasons string // JSON []string, empty without reasons
+	note    *string
+}
+
+// normalizeRating validates a Rating; reasons and a note are kept only with a thumbs down.
+func normalizeRating(rating *string, reasons []string, note *string) (normalizedRating, error) {
 	if rating == nil || *rating == "" {
-		return nil, nil, nil
+		return normalizedRating{}, nil
 	}
 	if *rating != models.RatingUp && *rating != models.RatingDown {
-		return nil, nil, apperrors.ErrInvalidRating
+		return normalizedRating{}, apperrors.ErrInvalidRating
 	}
-	if *rating == models.RatingUp || reason == nil || strings.TrimSpace(*reason) == "" {
-		return rating, nil, nil
+	if *rating == models.RatingUp {
+		return normalizedRating{rating: rating}, nil
 	}
-	if len(*reason) > models.MaxRatingReasonLength {
-		return nil, nil, apperrors.ErrRatingReasonTooLong
+	seen := make(map[string]bool, len(reasons))
+	codes := make([]string, 0, len(reasons))
+	for _, code := range reasons {
+		if models.RatingReasonLabel(code) == "" {
+			return normalizedRating{}, apperrors.ErrInvalidRating
+		}
+		if !seen[code] {
+			seen[code] = true
+			codes = append(codes, code)
+		}
 	}
-	return rating, reason, nil
+	out := normalizedRating{rating: rating}
+	if len(codes) > 0 {
+		b, err := json.Marshal(codes)
+		if err != nil {
+			return normalizedRating{}, apperrors.ErrInvalidRating
+		}
+		out.reasons = string(b)
+	}
+	if note != nil && strings.TrimSpace(*note) != "" {
+		if len(*note) > models.MaxRatingNoteLength {
+			return normalizedRating{}, apperrors.ErrRatingNoteTooLong
+		}
+		out.note = note
+	}
+	return out, nil
 }
 
 // checkVarietyLimits checks the alternative wordings and extra wrong answers against the per-question limits.
@@ -849,7 +882,7 @@ func validateAndPrepareQuestion(qReq models.QuestionRequest, index int, maxOptio
 	}
 	vq.correctAnswersJSON = string(correctAnswersBytes)
 
-	vq.rating, vq.ratingReason, err = normalizeRating(qReq.Rating, qReq.RatingReason)
+	vq.rating, err = normalizeRating(qReq.Rating, qReq.RatingReasons, qReq.RatingNote)
 	if err != nil {
 		return nil, err
 	}
@@ -870,8 +903,9 @@ func (vq *validatedQuestion) toQuestion(quizID uint) models.Question {
 		CorrectAnswers:       vq.correctAnswersJSON,
 		OptionWordings:       vq.optionWordingsJSON,
 		Explanation:          vq.explanation,
-		Rating:               vq.rating,
-		RatingReason:         vq.ratingReason,
+		Rating:               vq.rating.rating,
+		RatingReasons:        vq.rating.reasons,
+		RatingNote:           vq.rating.note,
 	}
 }
 
@@ -890,6 +924,8 @@ func (s *QuizService) convertToResponse(q models.Quiz) models.QuizResponse {
 		qr.Options = options
 		qr.Explanation = question.Explanation
 		qr.Rating = question.Rating
+		qr.RatingReasons = parseReasonCodes(question.RatingReasons)
+		qr.RatingNote = question.RatingNote
 		questions = append(questions, qr)
 	}
 
@@ -925,7 +961,8 @@ func (s *QuizService) convertToResponseWithAnswers(q models.Quiz) models.QuizRes
 		qr.ExtraWrongAnswers = s.parseStringArrayJSON(question.ExtraWrongAnswers)
 		qr.OptionWordings = s.parse2DStringArrayJSON(question.OptionWordings)
 		qr.Rating = question.Rating
-		qr.RatingReason = question.RatingReason
+		qr.RatingReasons = parseReasonCodes(question.RatingReasons)
+		qr.RatingNote = question.RatingNote
 		questions = append(questions, qr)
 	}
 
@@ -962,23 +999,34 @@ func (s *QuizService) ownedQuestion(quizID, questionID, userID uint) (*models.Qu
 	return &question, nil
 }
 
+// parseReasonCodes reads stored reason codes; it never returns nil, so they encode as a list.
+func parseReasonCodes(stored string) []string {
+	codes := []string{}
+	if stored != "" {
+		_ = json.Unmarshal([]byte(stored), &codes)
+	}
+	return codes
+}
+
 // SetRating sets the owner's Rating on a question.
 func (s *QuizService) SetRating(quizID, questionID, userID uint, req models.SetRatingRequest) (*models.RatingResponse, error) {
-	rating, reason, err := normalizeRating(&req.Rating, req.Reason)
+	rating, err := normalizeRating(&req.Rating, req.Reasons, req.Note)
 	if err != nil {
 		return nil, err
 	}
-	if rating == nil {
+	if rating.rating == nil {
 		return nil, apperrors.ErrInvalidRating
 	}
 	question, err := s.ownedQuestion(quizID, questionID, userID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.Model(question).UpdateColumns(map[string]any{"rating": rating, "rating_reason": reason}).Error; err != nil {
+	if err := s.db.Model(question).UpdateColumns(map[string]any{
+		"rating": rating.rating, "rating_reasons": rating.reasons, "rating_note": rating.note, "updated_at": time.Now(),
+	}).Error; err != nil {
 		return nil, apperrors.ErrUpdateRatingFailed
 	}
-	return &models.RatingResponse{Rating: *rating, RatingReason: reason}, nil
+	return &models.RatingResponse{Rating: *rating.rating, RatingReasons: parseReasonCodes(rating.reasons), RatingNote: rating.note}, nil
 }
 
 // ClearRating removes the owner's Rating from a question.
@@ -987,7 +1035,7 @@ func (s *QuizService) ClearRating(quizID, questionID, userID uint) error {
 	if err != nil {
 		return err
 	}
-	if err := s.db.Model(question).UpdateColumns(map[string]any{"rating": nil, "rating_reason": nil}).Error; err != nil {
+	if err := s.db.Model(question).UpdateColumns(map[string]any{"rating": nil, "rating_reasons": "", "rating_note": nil}).Error; err != nil {
 		return apperrors.ErrUpdateRatingFailed
 	}
 	return nil

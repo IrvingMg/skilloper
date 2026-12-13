@@ -85,3 +85,25 @@ class GenerationQuota {
 
   bool allows(int count) => unlimited || count <= remaining;
 }
+
+/// The user's own instructions for every Generation and whether their Ratings shape it.
+class GenerationPreferences {
+  final String instructions;
+  final bool learnFromRatings;
+
+  /// What the user's Ratings add to the prompt.
+  final String preview;
+
+  const GenerationPreferences({
+    this.instructions = '',
+    this.learnFromRatings = true,
+    this.preview = '',
+  });
+
+  factory GenerationPreferences.fromJson(Map<String, dynamic> json) =>
+      GenerationPreferences(
+        instructions: (json['instructions'] ?? '').toString(),
+        learnFromRatings: json['learn_from_ratings'] as bool? ?? true,
+        preview: (json['preview'] ?? '').toString(),
+      );
+}

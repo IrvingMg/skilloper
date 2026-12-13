@@ -69,6 +69,13 @@ func New(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 	}
 
 	log.Info("Running database migrations")
+	// A Rating's free-text reason became its note.
+	if m := db.Migrator(); m.HasColumn(&models.Question{}, "rating_reason") && !m.HasColumn(&models.Question{}, "rating_note") {
+		if err := m.RenameColumn(&models.Question{}, "rating_reason", "rating_note"); err != nil {
+			log.Error("Failed to rename rating_reason", zap.Error(err))
+			return nil, err
+		}
+	}
 	err = db.AutoMigrate(
 		&models.User{},
 		&models.TokenBlacklist{},
@@ -80,6 +87,7 @@ func New(cfg *config.Config, log *zap.Logger) (*gorm.DB, error) {
 		&models.AttemptAnswer{},
 		&models.Generation{},
 		&models.Invite{},
+		&models.FeedbackLogEntry{},
 	)
 	if err != nil {
 		log.Error("Failed to migrate database", zap.Error(err))
