@@ -94,19 +94,6 @@ class _SearchFilterBarState extends State<SearchFilterBar> {
     setState(() {});
   }
 
-  String _getSelectedFilterLabel() {
-    final selectedFilter = widget.selectedFilter;
-    final filterOptions = widget.filterOptions;
-    if (selectedFilter == null || selectedFilter.isEmpty) return 'All';
-    if (filterOptions == null || filterOptions.isEmpty) return 'All';
-    return filterOptions
-        .firstWhere(
-          (o) => o.value == selectedFilter,
-          orElse: () => const FilterOption(value: '', label: 'All'),
-        )
-        .label;
-  }
-
   String _getSelectedSortLabel() {
     final sortOptions = widget.sortOptions;
     final selectedSort = widget.selectedSort;
@@ -122,23 +109,9 @@ class _SearchFilterBarState extends State<SearchFilterBar> {
         .label;
   }
 
-  Widget _buildCheckIcon(bool isSelected) {
-    return SizedBox(
-      width: 18,
-      child: isSelected
-          ? const Icon(
-              Icons.check,
-              size: AppIconSizes.md,
-              color: AppColors.primary,
-            )
-          : null,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final hasText = widget.searchController.text.isNotEmpty;
-    final hasFilter = widget.selectedFilter?.isNotEmpty ?? false;
     final hasFilterOptions =
         widget.filterOptions != null &&
         widget.filterOptions!.isNotEmpty &&
@@ -207,86 +180,11 @@ class _SearchFilterBarState extends State<SearchFilterBar> {
             if (hasFilterOptions) ...[
               const SizedBox(width: AppSpacing.md),
 
-              PopupMenuButton<String>(
-                onSelected: widget.onFilterChanged,
-                offset: const Offset(0, 45),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: AppRadius.smAll,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: hasFilter
-                        ? AppColors.primary.withValues(alpha: 0.1)
-                        : AppColors.surfaceVariant,
-                    borderRadius: AppRadius.smAll,
-                    border: hasFilter
-                        ? Border.all(color: AppColors.primary, width: 1.5)
-                        : null,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.filter_list,
-                        size: AppIconSizes.lg,
-                        color: hasFilter
-                            ? AppColors.primary
-                            : AppColors.textTertiary,
-                      ),
-                      if (!isNarrow) ...[
-                        const SizedBox(width: AppSpacing.xs + 2),
-                        Text(
-                          _getSelectedFilterLabel(),
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: hasFilter
-                                ? AppColors.primary
-                                : AppColors.textTertiary,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(width: AppSpacing.xs),
-                      Icon(
-                        Icons.arrow_drop_down,
-                        size: AppIconSizes.lg,
-                        color: hasFilter
-                            ? AppColors.primary
-                            : AppColors.textTertiary,
-                      ),
-                    ],
-                  ),
-                ),
-                itemBuilder: (context) => [
-                  PopupMenuItem<String>(
-                    value: '',
-                    child: Row(
-                      children: [
-                        _buildCheckIcon(widget.selectedFilter?.isEmpty ?? true),
-                        const SizedBox(width: AppSpacing.sm),
-                        const Text('All'),
-                      ],
-                    ),
-                  ),
-                  ...widget.filterOptions!.map(
-                    (option) => PopupMenuItem<String>(
-                      value: option.value,
-                      child: Row(
-                        children: [
-                          _buildCheckIcon(
-                            widget.selectedFilter == option.value,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(option.label),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+              FilterMenuButton(
+                options: widget.filterOptions!,
+                selected: widget.selectedFilter ?? '',
+                onChanged: widget.onFilterChanged!,
+                showLabel: !isNarrow,
               ),
             ],
 
@@ -343,8 +241,9 @@ class _SearchFilterBarState extends State<SearchFilterBar> {
                         value: option.value,
                         child: Row(
                           children: [
-                            _buildCheckIcon(
-                              widget.selectedSort == option.value ||
+                            _CheckIcon(
+                              isSelected:
+                                  widget.selectedSort == option.value ||
                                   (widget.selectedSort?.isEmpty ?? true) &&
                                       option == widget.sortOptions!.first,
                             ),
@@ -360,6 +259,108 @@ class _SearchFilterBarState extends State<SearchFilterBar> {
           ],
         );
       },
+    );
+  }
+}
+
+class _CheckIcon extends StatelessWidget {
+  final bool isSelected;
+
+  const _CheckIcon({required this.isSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 18,
+      child: isSelected
+          ? const Icon(
+              Icons.check,
+              size: AppIconSizes.md,
+              color: AppColors.primary,
+            )
+          : null,
+    );
+  }
+}
+
+/// Dropdown filter button; an empty [selected] value means [allLabel].
+class FilterMenuButton extends StatelessWidget {
+  final List<FilterOption> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+  final String allLabel;
+  final bool showLabel;
+
+  const FilterMenuButton({
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    super.key,
+    this.allLabel = 'All',
+    this.showLabel = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasFilter = selected.isNotEmpty;
+    final color = hasFilter ? AppColors.primary : AppColors.textTertiary;
+    final selectedLabel = options
+        .firstWhere(
+          (o) => o.value == selected,
+          orElse: () => FilterOption(value: '', label: allLabel),
+        )
+        .label;
+
+    return PopupMenuButton<String>(
+      onSelected: onChanged,
+      offset: const Offset(0, 45),
+      shape: const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: hasFilter
+              ? AppColors.primary.withValues(alpha: 0.1)
+              : AppColors.surfaceVariant,
+          borderRadius: AppRadius.smAll,
+          border: hasFilter
+              ? Border.all(color: AppColors.primary, width: 1.5)
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.filter_list, size: AppIconSizes.lg, color: color),
+            if (showLabel) ...[
+              const SizedBox(width: AppSpacing.xs + 2),
+              Text(
+                selectedLabel,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: color,
+                ),
+              ),
+            ],
+            const SizedBox(width: AppSpacing.xs),
+            Icon(Icons.arrow_drop_down, size: AppIconSizes.lg, color: color),
+          ],
+        ),
+      ),
+      itemBuilder: (context) =>
+          [FilterOption(value: '', label: allLabel), ...options]
+              .map(
+                (option) => PopupMenuItem<String>(
+                  value: option.value,
+                  child: Row(
+                    children: [
+                      _CheckIcon(isSelected: selected == option.value),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(option.label),
+                    ],
+                  ),
+                ),
+              )
+              .toList(),
     );
   }
 }

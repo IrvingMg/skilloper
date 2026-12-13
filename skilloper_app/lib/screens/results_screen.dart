@@ -8,7 +8,9 @@ import '../theme/app_icons.dart';
 import '../widgets/code_block.dart';
 import '../widgets/floating_score_header.dart';
 import '../widgets/rating_bar.dart';
+import '../widgets/search_filter_bar.dart';
 import '../widgets/summary_card.dart';
+import 'quiz_screen.dart';
 
 class ResultsScreen extends StatefulWidget {
   final Quiz quiz;
@@ -32,6 +34,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
   bool _isLoading = true;
   late QuizAttempt _completedAttempt;
   String? _error;
+  String _reviewFilter = '';
+  bool _isRetrying = false;
 
   @override
   void initState() {
@@ -74,23 +78,91 @@ class _ResultsScreenState extends State<ResultsScreen> {
     }
   }
 
+  Future<void> _retryQuiz() async {
+    setState(() => _isRetrying = true);
+
+    try {
+      // Fetch quiz first to prevent orphaned attempts if this fails
+      final quiz = await _apiService.getQuiz(widget.quiz.id);
+      final attemptStart = await _apiService.startAttempt(
+        StartAttemptRequest(quizId: quiz.id),
+      );
+
+      if (!mounted) return;
+      await Navigator.pushReplacement(
+        context,
+        MaterialPageRoute<void>(
+          builder: (context) => QuizScreen(
+            quiz: quiz,
+            attemptId: attemptStart.id,
+            displayedQuestions: attemptStart.displayedQuestions,
+          ),
+        ),
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() => _isRetrying = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to start quiz: $e')));
+    }
+  }
+
+  void _goHome() {
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quiz Results'),
         automaticallyImplyLeading: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.home_outlined),
-            onPressed: () => Navigator.of(
-              context,
-            ).pushNamedAndRemoveUntil('/', (_) => false),
-            tooltip: 'Home',
-          ),
-        ],
       ),
       body: _buildBody(context),
+      bottomNavigationBar: _isLoading || _error != null
+          ? null
+          : _buildActionBar(),
+    );
+  }
+
+  Widget _buildActionBar() {
+    return Container(
+      padding: AppSpacing.allLg,
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceWhite,
+        border: Border(top: BorderSide(color: AppColors.outline)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _goHome,
+                icon: const Icon(Icons.home_outlined),
+                label: const Text('Back to Home'),
+                style: OutlinedButton.styleFrom(padding: AppSpacing.verticalLg),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _isRetrying ? null : _retryQuiz,
+                icon: _isRetrying
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.replay),
+                label: const Text('Retry Quiz'),
+                style: ElevatedButton.styleFrom(padding: AppSpacing.verticalLg),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -143,6 +215,12 @@ class _ResultsScreenState extends State<ResultsScreen> {
     }
 
     final attempt = _completedAttempt;
+    final incorrectCount = attempt.totalCount - attempt.correctCount;
+    final reviewAnswers = switch (_reviewFilter) {
+      'correct' => attempt.answers.where((a) => a.isCorrect).toList(),
+      'incorrect' => attempt.answers.where((a) => !a.isCorrect).toList(),
+      _ => attempt.answers,
+    };
 
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -222,10 +300,46 @@ class _ResultsScreenState extends State<ResultsScreen> {
                   },
                 ),
                 const SizedBox(height: AppSpacing.xxl),
-                const Text(
-                  'Question Review',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Question Review',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    FilterMenuButton(
+                      options: [
+                        FilterOption(
+                          value: 'correct',
+                          label: 'Correct (${attempt.correctCount})',
+                        ),
+                        FilterOption(
+                          value: 'incorrect',
+                          label: 'Incorrect ($incorrectCount)',
+                        ),
+                      ],
+                      selected: _reviewFilter,
+                      allLabel: 'All (${attempt.totalCount})',
+                      onChanged: (value) =>
+                          setState(() => _reviewFilter = value),
+                    ),
+                  ],
                 ),
+                if (reviewAnswers.isEmpty) ...[
+                  const SizedBox(height: AppSpacing.xxl),
+                  Center(
+                    child: Text(
+                      _reviewFilter == 'correct'
+                          ? 'No correct answers'
+                          : 'No incorrect answers',
+                      style: const TextStyle(color: AppColors.textTertiary),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
               ],
             ),
@@ -235,7 +349,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate((context, index) {
-              final answer = attempt.answers[index];
+              final answer = reviewAnswers[index];
               final questionIndex = widget.quiz.questions.indexWhere(
                 (q) => q.id == answer.questionId,
               );
@@ -254,34 +368,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                   question: question,
                 ),
               );
-            }, childCount: attempt.answers.length),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              children: [
-                const SizedBox(height: AppSpacing.xxxl),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => Navigator.of(
-                          context,
-                        ).pushNamedAndRemoveUntil('/', (_) => false),
-                        icon: const Icon(Icons.home),
-                        label: const Text('Back to Home'),
-                        style: ElevatedButton.styleFrom(
-                          padding: AppSpacing.verticalLg,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-              ],
-            ),
+            }, childCount: reviewAnswers.length),
           ),
         ),
       ],
