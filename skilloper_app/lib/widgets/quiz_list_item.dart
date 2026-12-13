@@ -4,10 +4,12 @@ import '../models/quiz.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/date_formatter.dart';
+import '../utils/score_band.dart';
 
 class QuizListItem extends StatelessWidget {
   final QuizSummary quiz;
   final VoidCallback onTap;
+  final VoidCallback onHistoryTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onMoveToCollection;
@@ -19,6 +21,7 @@ class QuizListItem extends StatelessWidget {
   const QuizListItem({
     required this.quiz,
     required this.onTap,
+    required this.onHistoryTap,
     required this.onEdit,
     required this.onDelete,
     required this.onMoveToCollection,
@@ -109,6 +112,24 @@ class QuizListItem extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 6),
+                            if (quiz.isTried)
+                              _RecentScores(
+                                quiz: quiz,
+                                onTap: isSelectionMode ? null : onHistoryTap,
+                              )
+                            else
+                              const Flexible(
+                                child: Text(
+                                  'Not tried yet',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textDisabled,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            const SizedBox(width: 6),
                             Container(
                               padding: EdgeInsets.symmetric(
                                 horizontal: isNarrowScreen ? 6 : 8,
@@ -154,12 +175,15 @@ class QuizListItem extends StatelessWidget {
                                 color: AppColors.textDisabled,
                               ),
                               const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                '${quiz.questionCount} questions',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textTertiary,
-                                  fontWeight: FontWeight.w500,
+                              Flexible(
+                                child: Text(
+                                  '${quiz.questionCount} questions',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textTertiary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               const SizedBox(width: AppSpacing.md),
@@ -169,11 +193,14 @@ class QuizListItem extends StatelessWidget {
                                 color: AppColors.textDisabled,
                               ),
                               const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                formatRelativeDate(quiz.createdAt),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textTertiary,
+                              Flexible(
+                                child: Text(
+                                  formatRelativeDate(quiz.createdAt),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textTertiary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ],
@@ -286,6 +313,61 @@ class QuizListItem extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentScores extends StatelessWidget {
+  static const double _barHeight = 16;
+
+  final QuizSummary quiz;
+  final VoidCallback? onTap;
+
+  const _RecentScores({required this.quiz, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final scores = quiz.recentScores;
+    final latest = scores.last;
+    return Semantics(
+      button: onTap != null,
+      label:
+          'Last scores: ${scores.map((score) => '$score%').join(', ')}. '
+          'Show history',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.xsAll,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final score in scores)
+                Container(
+                  width: 4,
+                  height: _barHeight * score.clamp(10, 100) / 100,
+                  margin: const EdgeInsets.only(right: 2),
+                  decoration: BoxDecoration(
+                    color: ScoreBand.of(score).color,
+                    borderRadius: BorderRadius.circular(1),
+                  ),
+                ),
+              const SizedBox(width: 2),
+              Text(
+                '$latest%',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1,
+                  fontWeight: FontWeight.w600,
+                  color: ScoreBand.of(latest).color,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

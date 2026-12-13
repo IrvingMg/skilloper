@@ -56,20 +56,6 @@ type QuizSummaryRow struct {
 }
 
 func (s *QuizService) GetPaginatedSummaries(params models.PaginationParams, userID uint, isAdmin bool) (models.PaginatedQuizSummaries, error) {
-	baseQuery := s.db.Model(&models.Quiz{})
-	if !isAdmin {
-		baseQuery = baseQuery.Where("user_id = ?", userID)
-	}
-
-	if params.Search != "" {
-		searchPattern := "%" + escapeLikePattern(strings.ToLower(params.Search)) + "%"
-		baseQuery = baseQuery.Where("LOWER(title) LIKE ? ESCAPE '\\'", searchPattern)
-	}
-
-	if params.Type != "" {
-		baseQuery = baseQuery.Where("type = ?", params.Type)
-	}
-
 	// When filtering by collection, include quizzes from all descendant collections
 	var collectionIDs []uint
 	if params.CollectionID != nil {
@@ -82,39 +68,56 @@ func (s *QuizService) GetPaginatedSummaries(params models.PaginationParams, user
 				collectionIDs = append(collectionIDs, descendantIDs...)
 			}
 		}
-		baseQuery = baseQuery.Where("collection_id IN ?", collectionIDs)
+	}
+
+	lastScores := s.db.Table("(?) AS ranked", s.completedAttemptsRanked(userID)).
+		Select("quiz_id, score AS last_score, completed_at AS last_played_at").
+		Where("recency = 1")
+
+	filtered := func() *gorm.DB {
+		query := s.db.Table("quizzes").
+			Joins("LEFT JOIN (?) AS ls ON ls.quiz_id = quizzes.id", lastScores)
+		if !isAdmin {
+			query = query.Where("quizzes.user_id = ?", userID)
+		}
+		if params.Search != "" {
+			searchPattern := "%" + escapeLikePattern(strings.ToLower(params.Search)) + "%"
+			query = query.Where("LOWER(quizzes.title) LIKE ? ESCAPE '\\'", searchPattern)
+		}
+		if params.Type != "" {
+			query = query.Where("quizzes.type = ?", params.Type)
+		}
+		if params.CollectionID != nil {
+			query = query.Where("quizzes.collection_id IN ?", collectionIDs)
+		}
+		switch params.LastScore {
+		case models.LastScoreNotTried:
+			query = query.Where("ls.last_score IS NULL")
+		case models.LastScoreLow:
+			query = query.Where("ls.last_score < ?", models.LowScoreBelow)
+		case models.LastScoreMedium:
+			query = query.Where("ls.last_score >= ? AND ls.last_score < ?", models.LowScoreBelow, models.HighScoreFrom)
+		case models.LastScoreHigh:
+			query = query.Where("ls.last_score >= ?", models.HighScoreFrom)
+		}
+		return query
 	}
 
 	var totalCount int64
-	if err := baseQuery.Count(&totalCount).Error; err != nil {
+	if err := filtered().Count(&totalCount).Error; err != nil {
 		return models.PaginatedQuizSummaries{}, apperrors.ErrFetchQuizzesFailed
 	}
 
 	var rows []QuizSummaryRow
-	subquery := s.db.Model(&models.Question{}).
+	questionCounts := s.db.Model(&models.Question{}).
 		Select("quiz_id, COUNT(*) as cnt").
 		Group("quiz_id")
 
-	result := s.db.Table("quizzes").
+	result := filtered().
 		Select("quizzes.id, quizzes.user_id, quizzes.collection_id, quizzes.title, quizzes.description, quizzes.type, quizzes.max_options, quizzes.created_at, quizzes.updated_at, COALESCE(q.cnt, 0) as question_count, collections.name as collection_name").
-		Joins("LEFT JOIN (?) as q ON quizzes.id = q.quiz_id", subquery).
-		Joins("LEFT JOIN collections ON quizzes.collection_id = collections.id")
-	if !isAdmin {
-		result = result.Where("quizzes.user_id = ?", userID)
-	}
-
-	if params.Search != "" {
-		searchPattern := "%" + escapeLikePattern(strings.ToLower(params.Search)) + "%"
-		result = result.Where("LOWER(quizzes.title) LIKE ? ESCAPE '\\'", searchPattern)
-	}
-	if params.Type != "" {
-		result = result.Where("quizzes.type = ?", params.Type)
-	}
-	if params.CollectionID != nil {
-		result = result.Where("quizzes.collection_id IN ?", collectionIDs)
-	}
-
-	result = result.Order(params.GetQuizOrderBy()).
+		Joins("LEFT JOIN (?) as q ON quizzes.id = q.quiz_id", questionCounts).
+		Joins("LEFT JOIN collections ON quizzes.collection_id = collections.id").
+		Order(params.GetQuizOrderBy()).
 		Limit(params.Limit).
 		Offset(params.Offset).
 		Find(&rows)
@@ -157,10 +160,57 @@ func (s *QuizService) GetPaginatedSummaries(params models.PaginationParams, user
 			CollectionID:        row.CollectionID,
 			CollectionName:      row.CollectionName,
 			CollectionAncestors: ancestors,
+			RecentScores:        []int{},
 		})
 	}
 
+	if err := s.attachRecentScores(summaries, userID); err != nil {
+		return models.PaginatedQuizSummaries{}, apperrors.ErrFetchQuizzesFailed
+	}
+
 	return models.NewPaginatedQuizSummaries(summaries, params.Limit, params.Offset, int(totalCount)), nil
+}
+
+// completedAttemptsRanked numbers each quiz's completed Attempts by the user, recency 1 being the latest.
+func (s *QuizService) completedAttemptsRanked(userID uint) *gorm.DB {
+	return s.db.Model(&models.QuizAttempt{}).
+		Select("quiz_id, score, completed_at, ROW_NUMBER() OVER (PARTITION BY quiz_id ORDER BY completed_at DESC, id DESC) AS recency").
+		Where("user_id = ? AND status = ?", userID, models.AttemptStatusCompleted)
+}
+
+func (s *QuizService) attachRecentScores(summaries []models.QuizSummary, userID uint) error {
+	if len(summaries) == 0 {
+		return nil
+	}
+	quizIDs := make([]uint, 0, len(summaries))
+	for _, summary := range summaries {
+		quizIDs = append(quizIDs, summary.ID)
+	}
+
+	var recent []struct {
+		QuizID      uint
+		Score       int
+		CompletedAt time.Time
+	}
+	err := s.db.Table("(?) AS ranked", s.completedAttemptsRanked(userID).Where("quiz_id IN ?", quizIDs)).
+		Select("quiz_id, score, completed_at").
+		Where("recency <= ?", models.RecentScoresShown).
+		Order("recency DESC").
+		Find(&recent).Error
+	if err != nil {
+		return err
+	}
+
+	byQuiz := make(map[uint]*models.QuizSummary, len(summaries))
+	for i := range summaries {
+		byQuiz[summaries[i].ID] = &summaries[i]
+	}
+	for _, attempt := range recent {
+		summary := byQuiz[attempt.QuizID]
+		summary.RecentScores = append(summary.RecentScores, attempt.Score)
+		summary.LastPlayedAt = &attempt.CompletedAt
+	}
+	return nil
 }
 
 func (s *QuizService) GetByID(id uint, userID uint, isAdmin bool) (*models.QuizResponse, error) {

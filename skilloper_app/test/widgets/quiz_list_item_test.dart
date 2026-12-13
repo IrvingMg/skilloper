@@ -1,0 +1,106 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:skilloper_app/models/quiz.dart';
+import 'package:skilloper_app/widgets/quiz_list_item.dart';
+
+QuizSummary quizWith(List<int> scores) => QuizSummary.fromJson({
+  'id': 1,
+  'title': 'A rather long quiz title about Go concurrency patterns',
+  'type': 'practice',
+  'created_at': '2026-01-01T00:00:00Z',
+  'question_count': 10,
+  'collection_id': 3,
+  'collection_name': 'Backend',
+  'recent_scores': scores,
+  'last_played_at': scores.isEmpty ? null : '2026-01-02T00:00:00Z',
+});
+
+Future<void> pumpItem(
+  WidgetTester tester,
+  QuizSummary quiz, {
+  double width = 600,
+  VoidCallback? onTap,
+  VoidCallback? onHistoryTap,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: width,
+            child: QuizListItem(
+              quiz: quiz,
+              onTap: onTap ?? () {},
+              onHistoryTap: onHistoryTap ?? () {},
+              onEdit: () {},
+              onDelete: () {},
+              onMoveToCollection: () {},
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('a quiz never finished says Not tried yet', (tester) async {
+    await pumpItem(tester, quizWith([]));
+
+    expect(find.text('Not tried yet'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Last scores')), findsNothing);
+  });
+
+  testWidgets('one completed Attempt shows one bar and its score', (
+    tester,
+  ) async {
+    await pumpItem(tester, quizWith([72]));
+
+    expect(find.text('72%'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'Last scores: 72%\.')), findsOne);
+    expect(find.text('Not tried yet'), findsNothing);
+  });
+
+  testWidgets('five Attempts show oldest to newest with the latest score', (
+    tester,
+  ) async {
+    await pumpItem(tester, quizWith([20, 45, 60, 79, 85]));
+
+    expect(find.text('85%'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp(r'Last scores: 20%, 45%, 60%, 79%, 85%\.')),
+      findsOne,
+    );
+  });
+
+  testWidgets('fits a narrow screen', (tester) async {
+    await pumpItem(tester, quizWith([20, 45, 60, 79, 100]), width: 320);
+    expect(tester.takeException(), isNull);
+    expect(find.text('100%'), findsOneWidget);
+
+    await pumpItem(tester, quizWith([]), width: 320);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Not tried yet'), findsOneWidget);
+  });
+
+  testWidgets('tapping the bars opens history, elsewhere starts the quiz', (
+    tester,
+  ) async {
+    var started = 0;
+    var history = 0;
+    await pumpItem(
+      tester,
+      quizWith([50, 90]),
+      onTap: () => started++,
+      onHistoryTap: () => history++,
+    );
+
+    await tester.tap(find.text('90%'));
+    expect(history, 1);
+    expect(started, 0);
+
+    await tester.tap(find.textContaining('Go concurrency'));
+    expect(started, 1);
+    expect(history, 1);
+  });
+}

@@ -377,6 +377,10 @@ func (s *AttemptService) GetPaginatedByUserID(userID uint, params models.Paginat
 		query = query.Where("quiz_type = ?", params.Type)
 	}
 
+	if params.QuizID != nil {
+		query = query.Where("quiz_id = ?", *params.QuizID)
+	}
+
 	var totalCount int64
 	if err := query.Count(&totalCount).Error; err != nil {
 		return models.PaginatedAttemptSummaries{}, apperrors.ErrFetchAttemptsFailed

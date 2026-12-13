@@ -4,6 +4,7 @@ import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/date_formatter.dart';
+import '../utils/score_band.dart';
 import '../widgets/floating_score_header.dart';
 import '../widgets/summary_card.dart';
 
@@ -46,12 +47,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
         _isLoading = false;
       });
     }
-  }
-
-  Color _getScoreColor(int score) {
-    if (score >= 80) return AppColors.success;
-    if (score >= 60) return AppColors.achievement;
-    return AppColors.error;
   }
 
   @override
@@ -133,7 +128,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
                     final scoreCard = SummaryCard(
                       title: 'Score',
                       value: '${_attempt!.score}%',
-                      color: _getScoreColor(_attempt!.score),
+                      color: ScoreBand.of(_attempt!.score).color,
                     );
                     final correctCard = SummaryCard(
                       title: 'Correct',

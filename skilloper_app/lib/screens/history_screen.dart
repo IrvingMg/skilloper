@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
 import '../utils/date_formatter.dart';
 import '../utils/debouncer.dart';
+import '../utils/score_band.dart';
 import '../utils/snackbar_helper.dart';
 import '../widgets/history_screen_toolbar.dart';
 import '../widgets/search_filter_bar.dart';
@@ -43,6 +44,25 @@ class HistoryScreenState extends State<HistoryScreen> {
   String _searchQuery = '';
   String _typeFilter = '';
   String _sortBy = 'date_desc';
+  int? _quizId;
+  String? _quizTitle;
+
+  /// Shows only the Attempts at one quiz, as opened from Home.
+  void filterByQuiz(int quizId, String title) {
+    setState(() {
+      _quizId = quizId;
+      _quizTitle = title;
+    });
+    _loadHistory(refresh: true);
+  }
+
+  void _clearQuizFilter() {
+    setState(() {
+      _quizId = null;
+      _quizTitle = null;
+    });
+    _loadHistory(refresh: true);
+  }
 
   @override
   void initState() {
@@ -81,6 +101,7 @@ class HistoryScreenState extends State<HistoryScreen> {
     final requestSearch = _searchQuery;
     final requestType = _typeFilter;
     final requestSort = _sortBy;
+    final requestQuizId = _quizId;
 
     try {
       final result = await _apiService.getHistory(
@@ -89,12 +110,14 @@ class HistoryScreenState extends State<HistoryScreen> {
         search: _searchQuery,
         type: _typeFilter,
         sort: _sortBy,
+        quizId: _quizId,
       );
 
       if (!mounted) return;
       if (requestSearch != _searchQuery ||
           requestType != _typeFilter ||
-          requestSort != _sortBy) {
+          requestSort != _sortBy ||
+          requestQuizId != _quizId) {
         setState(() {
           _isInitialLoading = false;
         });
@@ -126,6 +149,7 @@ class HistoryScreenState extends State<HistoryScreen> {
     final requestSearch = _searchQuery;
     final requestType = _typeFilter;
     final requestSort = _sortBy;
+    final requestQuizId = _quizId;
     final requestOffset = _pagination.nextOffset;
 
     try {
@@ -135,12 +159,14 @@ class HistoryScreenState extends State<HistoryScreen> {
         search: _searchQuery,
         type: _typeFilter,
         sort: _sortBy,
+        quizId: _quizId,
       );
 
       if (!mounted) return;
       if (requestSearch != _searchQuery ||
           requestType != _typeFilter ||
-          requestSort != _sortBy) {
+          requestSort != _sortBy ||
+          requestQuizId != _quizId) {
         setState(() {
           _isLoadingMore = false;
         });
@@ -194,13 +220,15 @@ class HistoryScreenState extends State<HistoryScreen> {
   }
 
   bool get _hasActiveFilters =>
-      _searchQuery.isNotEmpty || _typeFilter.isNotEmpty;
+      _searchQuery.isNotEmpty || _typeFilter.isNotEmpty || _quizId != null;
 
   void _clearAllFilters() {
     _searchController.clear();
     setState(() {
       _searchQuery = '';
       _typeFilter = '';
+      _quizId = null;
+      _quizTitle = null;
     });
     _loadHistory(refresh: true);
   }
@@ -209,12 +237,18 @@ class HistoryScreenState extends State<HistoryScreen> {
     return HistoryScreenToolbar(
       searchController: _searchController,
       onSearchChanged: _onSearchChanged,
-      filterOptions: kQuizTypeFilterOptions,
-      selectedFilter: _typeFilter,
-      onFilterChanged: _onFilterChanged,
+      filterSections: [
+        FilterSection(
+          options: kQuizTypeFilterOptions,
+          selected: _typeFilter,
+          onChanged: _onFilterChanged,
+        ),
+      ],
       sortOptions: kAttemptSortOptions,
       selectedSort: _sortBy,
       onSortChanged: _onSortChanged,
+      quizFilterTitle: _quizTitle,
+      onClearQuizFilter: _clearQuizFilter,
     );
   }
 
@@ -368,18 +402,12 @@ class _AttemptListItem extends StatelessWidget {
     required this.onTap,
   });
 
-  Color _getScoreColor(int score) {
-    if (score >= 80) return AppColors.success;
-    if (score >= 60) return AppColors.achievement;
-    return AppColors.error;
-  }
-
   @override
   Widget build(BuildContext context) {
     final isAbandoned = attempt.isAbandoned;
     final displayColor = isAbandoned
         ? AppColors.textDisabled
-        : _getScoreColor(attempt.score);
+        : ScoreBand.of(attempt.score).color;
 
     return Card(
       elevation: 2,

@@ -7,6 +7,21 @@ var validTypes = map[string]bool{
 	"exam":     true,
 }
 
+const (
+	LastScoreNotTried = "not_tried"
+	LastScoreLow      = "low"
+	LastScoreMedium   = "medium"
+	LastScoreHigh     = "high"
+)
+
+var validLastScores = map[string]bool{
+	"":                true,
+	LastScoreNotTried: true,
+	LastScoreLow:      true,
+	LastScoreMedium:   true,
+	LastScoreHigh:     true,
+}
+
 // Valid sort options for quizzes
 var validQuizSorts = map[string]string{
 	"":           "quizzes.created_at DESC", // default
@@ -14,6 +29,9 @@ var validQuizSorts = map[string]string{
 	"date_asc":   "quizzes.created_at ASC",
 	"title_asc":  "quizzes.title ASC",
 	"title_desc": "quizzes.title DESC",
+	// ls is each quiz's latest completed Attempt; Not tried quizzes have none and go last
+	"played_desc": "ls.last_played_at IS NULL, ls.last_played_at DESC, quizzes.created_at DESC",
+	"score_asc":   "ls.last_score IS NULL, ls.last_score ASC, quizzes.created_at DESC",
 }
 
 // Valid sort options for attempts
@@ -35,10 +53,12 @@ type PaginationParams struct {
 	Type         string `form:"type"`
 	Sort         string `form:"sort"`
 	CollectionID *uint  `form:"collection_id"`
+	LastScore    string `form:"last_score"`
+	QuizID       *uint  `form:"quiz_id"`
 }
 
 // Validate ensures pagination params are within acceptable bounds
-// Returns true if valid, false if type is invalid
+// Returns true if valid, false if type or last score is invalid
 func (p *PaginationParams) Validate() bool {
 	if p.Limit <= 0 {
 		p.Limit = 20
@@ -49,7 +69,7 @@ func (p *PaginationParams) Validate() bool {
 	if p.Offset < 0 {
 		p.Offset = 0
 	}
-	return validTypes[p.Type]
+	return validTypes[p.Type] && validLastScores[p.LastScore]
 }
 
 // GetQuizOrderBy returns the SQL ORDER BY clause for quizzes

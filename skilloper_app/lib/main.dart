@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'models/quiz.dart';
 import 'screens/add_quiz_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/home_screen.dart';
@@ -10,6 +11,7 @@ import 'services/auth_service.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_icons.dart';
 import 'theme/app_theme.dart';
+import 'utils/route_observer.dart';
 import 'utils/snackbar_helper.dart';
 
 void main() {
@@ -25,6 +27,7 @@ class SkiloperApp extends StatelessWidget {
       title: 'Skilloper',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      navigatorObservers: [routeObserver],
       home: const AuthWrapper(),
     );
   }
@@ -122,7 +125,11 @@ class _MainScreenState extends State<MainScreen> {
   void initState() {
     super.initState();
     _screens = [
-      HomeScreen(key: _homeKey, onNavigateToAdd: () => _onTabSelected(1)),
+      HomeScreen(
+        key: _homeKey,
+        onNavigateToAdd: () => _onTabSelected(1),
+        onShowHistory: _showQuizHistory,
+      ),
       const AddQuizScreen(),
       HistoryScreen(key: _historyKey),
       ProfileScreen(onLogout: () => widget.onLogout?.call()),
@@ -146,6 +153,11 @@ class _MainScreenState extends State<MainScreen> {
     if (index == 2 && previousIndex != 2) {
       _historyKey.currentState?.refresh();
     }
+  }
+
+  void _showQuizHistory(QuizSummary quiz) {
+    _historyKey.currentState?.filterByQuiz(quiz.id, quiz.title);
+    _onTabSelected(2);
   }
 
   @override

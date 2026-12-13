@@ -95,6 +95,9 @@ class QuizSummary {
   final int? collectionId;
   final String? collectionName;
   final List<CollectionBreadcrumb> collectionAncestors;
+  // Up to 5 latest completed Attempts, oldest first; empty means Not tried
+  final List<int> recentScores;
+  final DateTime? lastPlayedAt;
 
   const QuizSummary({
     required this.id,
@@ -108,7 +111,11 @@ class QuizSummary {
     this.collectionId,
     this.collectionName,
     this.collectionAncestors = const [],
+    this.recentScores = const [],
+    this.lastPlayedAt,
   });
+
+  bool get isTried => recentScores.isNotEmpty;
 
   factory QuizSummary.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
@@ -150,6 +157,14 @@ class QuizSummary {
               )
               .toList() ??
           const [],
+      recentScores:
+          (json['recent_scores'] as List<dynamic>?)
+              ?.map((score) => score as int)
+              .toList() ??
+          const [],
+      lastPlayedAt: json['last_played_at'] != null
+          ? DateTime.parse(json['last_played_at'].toString())
+          : null,
     );
   }
 

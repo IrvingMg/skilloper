@@ -225,10 +225,8 @@ class _QuizScreenState extends State<QuizScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(isExam ? 'Leave Exam?' : 'Leave Practice?'),
-        content: Text(
-          isExam
-              ? 'If you leave now, this attempt will be marked as abandoned. Are you sure you want to exit?'
-              : 'Are you sure you want to exit? Your progress will not be saved.',
+        content: const Text(
+          'If you leave now, this attempt will be marked as abandoned. Are you sure you want to exit?',
         ),
         actions: [
           TextButton(
@@ -249,7 +247,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Future<void> _handleExit() async {
     if (await _confirmExit()) {
-      if (!widget.quiz.isPracticeMode && _attemptId != null) {
+      if (_attemptId != null) {
         try {
           await _apiService.abandonAttempt(_attemptId!);
         } on Exception catch (e) {

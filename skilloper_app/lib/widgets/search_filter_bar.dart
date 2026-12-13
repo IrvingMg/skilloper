@@ -5,8 +5,24 @@ import '../theme/app_icons.dart';
 class FilterOption {
   final String value;
   final String label;
+  final String? detail;
 
-  const FilterOption({required this.value, required this.label});
+  const FilterOption({required this.value, required this.label, this.detail});
+}
+
+/// One group of choices in a [FilterMenuButton]; an empty [selected] value means All.
+class FilterSection {
+  final String? title;
+  final List<FilterOption> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  const FilterSection({
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    this.title,
+  });
 }
 
 class SortOption {
@@ -22,12 +38,22 @@ const kQuizTypeFilterOptions = [
   FilterOption(value: 'exam', label: 'Exam'),
 ];
 
+/// Last score filter options (home screen)
+const kLastScoreFilterOptions = [
+  FilterOption(value: 'not_tried', label: 'Not tried'),
+  FilterOption(value: 'low', label: 'Low', detail: 'under 60%'),
+  FilterOption(value: 'medium', label: 'Medium', detail: '60–79%'),
+  FilterOption(value: 'high', label: 'High', detail: '80% and up'),
+];
+
 /// Sort options for quizzes (home screen)
 const kQuizSortOptions = [
   SortOption(value: 'date_desc', label: 'Newest first'),
   SortOption(value: 'date_asc', label: 'Oldest first'),
   SortOption(value: 'title_asc', label: 'Title A-Z'),
   SortOption(value: 'title_desc', label: 'Title Z-A'),
+  SortOption(value: 'played_desc', label: 'Recently played'),
+  SortOption(value: 'score_asc', label: 'Lowest score first'),
 ];
 
 /// Sort options for attempts (history screen)
@@ -44,9 +70,7 @@ class SearchFilterBar extends StatefulWidget {
   final String searchHint;
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
-  final List<FilterOption>? filterOptions;
-  final String? selectedFilter; // Empty string means "All"
-  final ValueChanged<String>? onFilterChanged;
+  final List<FilterSection> filterSections;
   final List<SortOption>? sortOptions;
   final String? selectedSort;
   final ValueChanged<String>? onSortChanged;
@@ -56,9 +80,7 @@ class SearchFilterBar extends StatefulWidget {
     required this.searchController,
     required this.onSearchChanged,
     super.key,
-    this.filterOptions,
-    this.selectedFilter,
-    this.onFilterChanged,
+    this.filterSections = const [],
     this.sortOptions,
     this.selectedSort,
     this.onSortChanged,
@@ -112,10 +134,6 @@ class _SearchFilterBarState extends State<SearchFilterBar> {
   @override
   Widget build(BuildContext context) {
     final hasText = widget.searchController.text.isNotEmpty;
-    final hasFilterOptions =
-        widget.filterOptions != null &&
-        widget.filterOptions!.isNotEmpty &&
-        widget.onFilterChanged != null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -177,13 +195,11 @@ class _SearchFilterBarState extends State<SearchFilterBar> {
               ),
             ),
 
-            if (hasFilterOptions) ...[
+            if (widget.filterSections.isNotEmpty) ...[
               const SizedBox(width: AppSpacing.md),
 
               FilterMenuButton(
-                options: widget.filterOptions!,
-                selected: widget.selectedFilter ?? '',
-                onChanged: widget.onFilterChanged!,
+                sections: widget.filterSections,
                 showLabel: !isNarrow,
               ),
             ],
@@ -283,18 +299,14 @@ class _CheckIcon extends StatelessWidget {
   }
 }
 
-/// Dropdown filter button; an empty [selected] value means [allLabel].
+/// Dropdown filter button with one or more [FilterSection]s.
 class FilterMenuButton extends StatelessWidget {
-  final List<FilterOption> options;
-  final String selected;
-  final ValueChanged<String> onChanged;
+  final List<FilterSection> sections;
   final String allLabel;
   final bool showLabel;
 
   const FilterMenuButton({
-    required this.options,
-    required this.selected,
-    required this.onChanged,
+    required this.sections,
     super.key,
     this.allLabel = 'All',
     this.showLabel = true,
@@ -302,17 +314,16 @@ class FilterMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasFilter = selected.isNotEmpty;
+    final activeLabels = [
+      for (final section in sections)
+        for (final option in section.options)
+          if (option.value == section.selected) option.label,
+    ];
+    final hasFilter = activeLabels.isNotEmpty;
     final color = hasFilter ? AppColors.primary : AppColors.textTertiary;
-    final selectedLabel = options
-        .firstWhere(
-          (o) => o.value == selected,
-          orElse: () => FilterOption(value: '', label: allLabel),
-        )
-        .label;
 
-    return PopupMenuButton<String>(
-      onSelected: onChanged,
+    return PopupMenuButton<(int, String)>(
+      onSelected: (choice) => sections[choice.$1].onChanged(choice.$2),
       offset: const Offset(0, 45),
       shape: const RoundedRectangleBorder(borderRadius: AppRadius.smAll),
       child: Container(
@@ -333,7 +344,7 @@ class FilterMenuButton extends StatelessWidget {
             if (showLabel) ...[
               const SizedBox(width: AppSpacing.xs + 2),
               Text(
-                selectedLabel,
+                hasFilter ? activeLabels.join(', ') : allLabel,
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
@@ -346,21 +357,48 @@ class FilterMenuButton extends StatelessWidget {
           ],
         ),
       ),
-      itemBuilder: (context) =>
-          [FilterOption(value: '', label: allLabel), ...options]
-              .map(
-                (option) => PopupMenuItem<String>(
-                  value: option.value,
-                  child: Row(
-                    children: [
-                      _CheckIcon(isSelected: selected == option.value),
-                      const SizedBox(width: AppSpacing.sm),
-                      Text(option.label),
-                    ],
-                  ),
+      itemBuilder: (context) => [
+        for (final (index, section) in sections.indexed) ...[
+          if (index > 0) const PopupMenuDivider(),
+          if (section.title != null)
+            PopupMenuItem<(int, String)>(
+              enabled: false,
+              height: 32,
+              child: Text(
+                section.title!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textTertiary,
                 ),
-              )
-              .toList(),
+              ),
+            ),
+          for (final option in [
+            FilterOption(value: '', label: allLabel),
+            ...section.options,
+          ])
+            PopupMenuItem<(int, String)>(
+              value: (index, option.value),
+              child: Row(
+                children: [
+                  _CheckIcon(isSelected: section.selected == option.value),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(option.label),
+                  if (option.detail != null) ...[
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      option.detail!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ],
     );
   }
 }

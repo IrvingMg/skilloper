@@ -34,9 +34,7 @@ class FloatingHomeToolbar extends StatelessWidget {
 
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
-  final List<FilterOption> filterOptions;
-  final String selectedFilter;
-  final ValueChanged<String> onFilterChanged;
+  final List<FilterSection> filterSections;
   final List<SortOption> sortOptions;
   final String selectedSort;
   final ValueChanged<String> onSortChanged;
@@ -71,9 +69,7 @@ class FloatingHomeToolbar extends StatelessWidget {
     required this.onDeleteCollection,
     required this.searchController,
     required this.onSearchChanged,
-    required this.filterOptions,
-    required this.selectedFilter,
-    required this.onFilterChanged,
+    required this.filterSections,
     required this.sortOptions,
     required this.selectedSort,
     required this.onSortChanged,
@@ -240,9 +236,7 @@ class FloatingHomeToolbar extends StatelessWidget {
             searchHint: 'Search quizzes...',
             searchController: searchController,
             onSearchChanged: onSearchChanged,
-            filterOptions: filterOptions,
-            selectedFilter: selectedFilter,
-            onFilterChanged: onFilterChanged,
+            filterSections: filterSections,
             sortOptions: sortOptions,
             selectedSort: selectedSort,
             onSortChanged: onSortChanged,

@@ -10,6 +10,7 @@ import '../models/quiz.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/debouncer.dart';
+import '../utils/route_observer.dart';
 import '../utils/snackbar_helper.dart';
 import '../widgets/breadcrumb_navigation.dart';
 import '../widgets/collection_dialog.dart';
@@ -22,14 +23,16 @@ import 'quiz_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback? onNavigateToAdd;
+  final ValueChanged<QuizSummary>? onShowHistory;
 
-  const HomeScreen({super.key, this.onNavigateToAdd});
+  const HomeScreen({super.key, this.onNavigateToAdd, this.onShowHistory});
 
   @override
   State<HomeScreen> createState() => HomeScreenState();
 }
 
-class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
+class HomeScreenState extends State<HomeScreen>
+    with CollectionNavigationMixin, RouteAware {
   static const double _collectionsScrollDelta = 200;
 
   // Toolbar height components (kCollectionsRowHeight is from floating_home_toolbar.dart)
@@ -60,12 +63,14 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
   bool _isInitialLoading = false;
   bool _isLoadingMore = false;
   bool _isStartingQuiz = false;
+  bool _refreshOnReturn = false;
   bool _pendingRefresh = false;
   String? _error;
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _typeFilter = '';
+  String _lastScoreFilter = '';
   String _sortBy = 'date_desc';
   int? _selectedCollectionId; // null means "All Quizzes"
 
@@ -132,7 +137,25 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) {
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    if (_refreshOnReturn) {
+      _refreshOnReturn = false;
+      unawaited(_loadQuizzes(refresh: true));
+    }
+  }
+
+  @override
   void dispose() {
+    routeObserver.unsubscribe(this);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _collectionsScrollController.removeListener(_updateScrollArrows);
@@ -170,6 +193,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
     // Capture current search/filter/sort/collection state for race condition detection
     final requestSearch = _searchQuery;
     final requestType = _typeFilter;
+    final requestLastScore = _lastScoreFilter;
     final requestSort = _sortBy;
     final requestCollectionId = _selectedCollectionId;
 
@@ -179,6 +203,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
         offset: 0,
         search: _searchQuery,
         type: _typeFilter,
+        lastScore: _lastScoreFilter,
         sort: _sortBy,
         collectionId: _selectedCollectionId,
       );
@@ -187,6 +212,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
       // Check if search/filter/sort/collection changed while request was in flight
       if (requestSearch != _searchQuery ||
           requestType != _typeFilter ||
+          requestLastScore != _lastScoreFilter ||
           requestSort != _sortBy ||
           requestCollectionId != _selectedCollectionId ||
           _pendingRefresh) {
@@ -235,6 +261,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
     // Capture current state for race condition detection
     final requestSearch = _searchQuery;
     final requestType = _typeFilter;
+    final requestLastScore = _lastScoreFilter;
     final requestSort = _sortBy;
     final requestCollectionId = _selectedCollectionId;
     final requestOffset = _pagination.nextOffset;
@@ -245,6 +272,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
         offset: requestOffset,
         search: _searchQuery,
         type: _typeFilter,
+        lastScore: _lastScoreFilter,
         sort: _sortBy,
         collectionId: _selectedCollectionId,
       );
@@ -253,6 +281,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
       // Check if search/filter/sort/collection changed while request was in flight
       if (requestSearch != _searchQuery ||
           requestType != _typeFilter ||
+          requestLastScore != _lastScoreFilter ||
           requestSort != _sortBy ||
           requestCollectionId != _selectedCollectionId ||
           _pendingRefresh) {
@@ -298,6 +327,13 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
     unawaited(_loadQuizzes(refresh: true));
   }
 
+  void _onLastScoreFilterChanged(String filter) {
+    setState(() {
+      _lastScoreFilter = filter;
+    });
+    unawaited(_loadQuizzes(refresh: true));
+  }
+
   void _onSortChanged(String sort) {
     setState(() {
       _sortBy = sort;
@@ -326,6 +362,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
   bool get _hasActiveFilters =>
       _searchQuery.isNotEmpty ||
       _typeFilter.isNotEmpty ||
+      _lastScoreFilter.isNotEmpty ||
       _selectedCollectionId != null ||
       currentParentId != null;
 
@@ -334,6 +371,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
     setState(() {
       _searchQuery = '';
       _typeFilter = '';
+      _lastScoreFilter = '';
       _selectedCollectionId = null;
     });
     resetNavigation(
@@ -675,6 +713,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
       Navigator.pop(context); // Close loading dialog
       _isStartingQuiz = false;
 
+      _refreshOnReturn = true;
       // Navigate with the attempt ID and displayed questions
       unawaited(
         Navigator.push(
@@ -872,9 +911,20 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
       onDeleteCollection: _deleteCollection,
       searchController: _searchController,
       onSearchChanged: _onSearchChanged,
-      filterOptions: kQuizTypeFilterOptions,
-      selectedFilter: _typeFilter,
-      onFilterChanged: _onFilterChanged,
+      filterSections: [
+        FilterSection(
+          title: 'Mode',
+          options: kQuizTypeFilterOptions,
+          selected: _typeFilter,
+          onChanged: _onFilterChanged,
+        ),
+        FilterSection(
+          title: 'Last score',
+          options: kLastScoreFilterOptions,
+          selected: _lastScoreFilter,
+          onChanged: _onLastScoreFilterChanged,
+        ),
+      ],
       sortOptions: kQuizSortOptions,
       selectedSort: _sortBy,
       onSortChanged: _onSortChanged,
@@ -1044,6 +1094,7 @@ class HomeScreenState extends State<HomeScreen> with CollectionNavigationMixin {
                       child: QuizListItem(
                         quiz: quiz,
                         onTap: () => _startQuiz(quiz),
+                        onHistoryTap: () => widget.onShowHistory?.call(quiz),
                         onEdit: () => _editQuiz(quiz),
                         onDelete: () => _deleteQuiz(quiz),
                         onMoveToCollection: () => _moveQuizToCollection(quiz),

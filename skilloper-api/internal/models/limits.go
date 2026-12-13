@@ -26,7 +26,10 @@ const (
 
 	StaleAttemptHours = 24
 
-	ScorePercentage = 100
+	ScorePercentage   = 100
+	RecentScoresShown = 5
+	LowScoreBelow     = 60
+	HighScoreFrom     = 80
 
 	MaxImportFileSize  = 10 * 1024 * 1024
 	MaxRequestBodySize = 1 * 1024 * 1024

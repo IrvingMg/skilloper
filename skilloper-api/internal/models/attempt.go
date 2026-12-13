@@ -14,19 +14,19 @@ const (
 
 type QuizAttempt struct {
 	ID                 uint            `json:"id" gorm:"primaryKey"`
-	UserID             uint            `json:"user_id" gorm:"not null;index"`
-	QuizID             uint            `json:"quiz_id" gorm:"not null;index"`
+	UserID             uint            `json:"user_id" gorm:"not null;index;index:idx_attempt_history,priority:1"`
+	QuizID             uint            `json:"quiz_id" gorm:"not null;index;index:idx_attempt_history,priority:3"`
 	QuizTitle          string          `json:"quiz_title" gorm:"not null"`
 	QuizType           string          `json:"quiz_type" gorm:"not null"`
 	AttemptNumber      int             `json:"attempt_number" gorm:"not null"`
-	Status             AttemptStatus   `json:"status" gorm:"not null;default:'in_progress'"`
+	Status             AttemptStatus   `json:"status" gorm:"not null;default:'in_progress';index:idx_attempt_history,priority:2"`
 	Score              int             `json:"score" gorm:"not null;default:0"`
 	CorrectCount       int             `json:"correct_count" gorm:"not null;default:0"`
 	TotalCount         int             `json:"total_count" gorm:"not null;default:0"`
 	DisplayedOptions   string          `json:"-" gorm:"type:text"` // JSON map of questionId -> displayed options
 	DisplayedQuestions string          `json:"-" gorm:"type:text"` // JSON map of questionId -> displayed question text
 	CreatedAt          time.Time       `json:"created_at"`
-	CompletedAt        *time.Time      `json:"completed_at"`
+	CompletedAt        *time.Time      `json:"completed_at" gorm:"index:idx_attempt_history,priority:4"`
 	Answers            []AttemptAnswer `json:"answers" gorm:"foreignKey:AttemptID"`
 }
 

@@ -5,6 +5,7 @@ import '../models/quiz.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_icons.dart';
+import '../utils/score_band.dart';
 import '../widgets/code_block.dart';
 import '../widgets/floating_score_header.dart';
 import '../widgets/rating_bar.dart';
@@ -247,7 +248,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                     final scoreCard = SummaryCard(
                       title: 'Score',
                       value: '${attempt.score}%',
-                      color: _getScoreColor(attempt.score),
+                      color: ScoreBand.of(attempt.score).color,
                     );
                     final correctCard = SummaryCard(
                       title: 'Correct',
@@ -312,20 +313,24 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       ),
                     ),
                     FilterMenuButton(
-                      options: [
-                        FilterOption(
-                          value: 'correct',
-                          label: 'Correct (${attempt.correctCount})',
-                        ),
-                        FilterOption(
-                          value: 'incorrect',
-                          label: 'Incorrect ($incorrectCount)',
+                      allLabel: 'All (${attempt.totalCount})',
+                      sections: [
+                        FilterSection(
+                          options: [
+                            FilterOption(
+                              value: 'correct',
+                              label: 'Correct (${attempt.correctCount})',
+                            ),
+                            FilterOption(
+                              value: 'incorrect',
+                              label: 'Incorrect ($incorrectCount)',
+                            ),
+                          ],
+                          selected: _reviewFilter,
+                          onChanged: (value) =>
+                              setState(() => _reviewFilter = value),
                         ),
                       ],
-                      selected: _reviewFilter,
-                      allLabel: 'All (${attempt.totalCount})',
-                      onChanged: (value) =>
-                          setState(() => _reviewFilter = value),
                     ),
                   ],
                 ),
@@ -373,12 +378,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
         ),
       ],
     );
-  }
-
-  Color _getScoreColor(int score) {
-    if (score >= 80) return AppColors.success;
-    if (score >= 60) return AppColors.achievement;
-    return AppColors.error;
   }
 }
 

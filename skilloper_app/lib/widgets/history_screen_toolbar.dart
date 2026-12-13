@@ -7,24 +7,26 @@ import 'search_filter_bar.dart';
 class HistoryScreenToolbar extends StatelessWidget {
   final TextEditingController searchController;
   final ValueChanged<String> onSearchChanged;
-  final List<FilterOption> filterOptions;
-  final String selectedFilter;
-  final ValueChanged<String> onFilterChanged;
+  final List<FilterSection> filterSections;
   final List<SortOption> sortOptions;
   final String selectedSort;
   final ValueChanged<String> onSortChanged;
+  final String? quizFilterTitle;
+  final VoidCallback? onClearQuizFilter;
 
   const HistoryScreenToolbar({
     required this.searchController,
     required this.onSearchChanged,
-    required this.filterOptions,
-    required this.selectedFilter,
-    required this.onFilterChanged,
+    required this.filterSections,
     required this.sortOptions,
     required this.selectedSort,
     required this.onSortChanged,
     super.key,
+    this.quizFilterTitle,
+    this.onClearQuizFilter,
   });
+
+  static const double quizFilterRowHeight = AppSpacing.sm + 40;
 
   @override
   Widget build(BuildContext context) {
@@ -44,13 +46,30 @@ class HistoryScreenToolbar extends StatelessWidget {
             searchHint: 'Search history...',
             searchController: searchController,
             onSearchChanged: onSearchChanged,
-            filterOptions: filterOptions,
-            selectedFilter: selectedFilter,
-            onFilterChanged: onFilterChanged,
+            filterSections: filterSections,
             sortOptions: sortOptions,
             selectedSort: selectedSort,
             onSortChanged: onSortChanged,
           ),
+          if (quizFilterTitle != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              height: 40,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: InputChip(
+                  avatar: const Icon(Icons.quiz_outlined, size: 18),
+                  label: Text(
+                    quizFilterTitle!,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onDeleted: onClearQuizFilter,
+                  deleteButtonTooltipMessage: 'Show all quizzes',
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -67,7 +86,14 @@ class HistoryScreenToolbarDelegate extends SliverPersistentHeaderDelegate {
     final pageHeaderHeight = calculatePageHeaderHeight(hasSubtitle: true);
     const spacingAfterHeader = AppSpacing.lg;
     const searchBarHeight = 52.0;
-    return topPadding + pageHeaderHeight + spacingAfterHeader + searchBarHeight;
+    final quizFilterHeight = toolbar.quizFilterTitle != null
+        ? HistoryScreenToolbar.quizFilterRowHeight
+        : 0.0;
+    return topPadding +
+        pageHeaderHeight +
+        spacingAfterHeader +
+        searchBarHeight +
+        quizFilterHeight;
   }
 
   @override

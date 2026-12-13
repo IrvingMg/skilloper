@@ -191,6 +191,7 @@ class ApiService {
     int offset = 0,
     String search = '',
     String type = '',
+    String lastScore = '',
     String sort = '',
     int? collectionId,
   }) async {
@@ -204,6 +205,9 @@ class ApiService {
       }
       if (type.isNotEmpty) {
         queryParams['type'] = type;
+      }
+      if (lastScore.isNotEmpty) {
+        queryParams['last_score'] = lastScore;
       }
       if (sort.isNotEmpty) {
         queryParams['sort'] = sort;
@@ -440,6 +444,7 @@ class ApiService {
     String search = '',
     String type = '',
     String sort = '',
+    int? quizId,
   }) async {
     try {
       final queryParams = <String, String>{
@@ -454,6 +459,9 @@ class ApiService {
       }
       if (sort.isNotEmpty) {
         queryParams['sort'] = sort;
+      }
+      if (quizId != null) {
+        queryParams['quiz_id'] = quizId.toString();
       }
 
       final uri = Uri.parse(

@@ -144,6 +144,17 @@ The endpoints `/quizzes/summaries`, `/attempts`, and `/collections` support pagi
 | `type` | string | "" | Filter by type: `practice` or `exam` |
 | `sort` | string | `date_desc` | Sort order (see below) |
 
+**Additional quiz parameters (`/quizzes/summaries`):**
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `collection_id` | int | Only quizzes in this collection or its descendants |
+| `last_score` | string | Filter by Last score: `not_tried`, `low` (under 60%), `medium` (60–79%) or `high` (80% and up). Empty means all; any other value is refused with `INVALID_PAGINATION_PARAMS` |
+
+**Additional attempt parameters (`/attempts`):**
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `quiz_id` | int | Only Attempts at this quiz |
+
 #### Sort Options
 
 **For quizzes (`/quizzes/summaries`):**
@@ -153,6 +164,10 @@ The endpoints `/quizzes/summaries`, `/attempts`, and `/collections` support pagi
 | `date_asc` | Oldest first |
 | `title_asc` | Title A-Z |
 | `title_desc` | Title Z-A |
+| `played_desc` | Recently played: latest completed Attempt first |
+| `score_asc` | Lowest Last score first |
+
+In `played_desc` and `score_asc`, Not tried quizzes go last, newest first.
 
 **For attempts (`/attempts`):**
 | Value | Description |
@@ -187,7 +202,8 @@ Both practice and exam modes create attempts at quiz start to ensure consistent 
 | **Exam** | Attempt created (in_progress) | Calls `PATCH /attempts/:id` with no answers (marks as abandoned) | Complete attempt |
 
 - **Both modes**: Attempts are created at start to lock in randomized question and option text. The `displayed_questions` in the response contains the exact text to show the user.
-- **Abandoning**: Exiting early marks the attempt as `abandoned` in both modes.
+- **Abandoning**: Exiting early marks the attempt as `abandoned` in both modes. An attempt left without either call stays `in_progress` until a start of that quiz more than 24 hours later marks it `abandoned`.
+- **Last score**: Only `completed` attempts count towards a quiz's `recent_scores`, `last_played_at`, the `last_score` filter and the history sorts.
 
 ## Usage Examples
 
@@ -404,6 +420,10 @@ curl http://localhost:8080/api/v1/quizzes/summaries \
 # With pagination and filters
 curl "http://localhost:8080/api/v1/quizzes/summaries?limit=10&offset=0&search=javascript&type=practice" \
   -H "Authorization: Bearer <token>"
+
+# Quizzes to work on: Low Last score, worst first
+curl "http://localhost:8080/api/v1/quizzes/summaries?last_score=low&sort=score_asc" \
+  -H "Authorization: Bearer <token>"
 ```
 
 Response:
@@ -423,7 +443,9 @@ Response:
         {"id": 1, "name": "Programming"}
       ],
       "created_at": "2025-01-15T10:00:00Z",
-      "updated_at": "2025-01-15T10:00:00Z"
+      "updated_at": "2025-01-15T10:00:00Z",
+      "recent_scores": [45, 60, 85],
+      "last_played_at": "2025-01-20T18:30:00Z"
     }
   ],
   "pagination": {
@@ -439,6 +461,8 @@ Response:
 - `collection_id`: ID of the quiz's collection (null if uncategorized)
 - `collection_name`: Name of the quiz's collection
 - `collection_ancestors`: Parent collections from root to parent (for nested collections)
+- `recent_scores`: Scores of the requesting user's up to 5 latest completed Attempts at the quiz, oldest first; the last one is the Last score. Empty means Not tried
+- `last_played_at`: `completed_at` of the latest completed Attempt, or null
 
 ### Import Quiz from File
 
@@ -879,6 +903,10 @@ curl http://localhost:8080/api/v1/attempts \
 
 # With pagination and filters
 curl "http://localhost:8080/api/v1/attempts?limit=10&offset=0&search=javascript&type=exam" \
+  -H "Authorization: Bearer <token>"
+
+# Attempts at one quiz
+curl "http://localhost:8080/api/v1/attempts?quiz_id=1" \
   -H "Authorization: Bearer <token>"
 ```
 

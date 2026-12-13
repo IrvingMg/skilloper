@@ -211,6 +211,8 @@ type QuizSummary struct {
 	CollectionID        *uint                  `json:"collection_id,omitempty"`
 	CollectionName      *string                `json:"collection_name,omitempty"`
 	CollectionAncestors []CollectionBreadcrumb `json:"collection_ancestors,omitempty"`
+	RecentScores        []int                  `json:"recent_scores"`
+	LastPlayedAt        *time.Time             `json:"last_played_at"`
 }
 
 // questionResponseBase contains shared fields for question responses (unexported, for embedding only)
