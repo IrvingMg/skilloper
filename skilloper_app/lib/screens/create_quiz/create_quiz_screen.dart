@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import '../../constants/limits.dart';
@@ -63,7 +64,10 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
   bool _isSubmitting = false;
   bool _isGenerating = false;
   bool _needsFixingOnly = false;
-  int _questionCount = GenerationLimits.defaultQuestions;
+  int _questionCount = min(
+    GenerationLimits.defaultQuestions,
+    maxGenerationQuestions,
+  );
   FlatCollectionItem? _collection;
 
   bool get _isEditMode => _draft.isEditMode;
@@ -86,6 +90,22 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
       WizardStep.questions,
       WizardStep.review,
     ];
+    _loadLimits();
+  }
+
+  /// Reads the current limits, so a Server settings change made since sign-in applies here.
+  Future<void> _loadLimits() async {
+    try {
+      await _apiService.refreshCurrentUser();
+      if (mounted) {
+        setState(
+          () =>
+              _questionCount = _questionCount.clamp(1, maxGenerationQuestions),
+        );
+      }
+    } on Exception {
+      // Keep the cached limits; the server enforces them anyway.
+    }
   }
 
   @override

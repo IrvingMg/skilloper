@@ -97,9 +97,9 @@ func allMessages(body map[string]any) string {
 
 func TestOpenAIRequestCarriesModelSchemaAndContext(t *testing.T) {
 	srv, captured := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
-	g := NewOpenAI("sk-test", "gpt-test", WithBaseURL(srv.URL))
+	g := NewOpenAI("sk-test", WithBaseURL(srv.URL))
 
-	if _, err := g.Generate(context.Background(), sampleInput()); err != nil {
+	if _, err := g.Generate(context.Background(), "gpt-test", sampleInput()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -140,7 +140,7 @@ func TestOpenAIRequestCarriesModelSchemaAndContext(t *testing.T) {
 
 func TestOpenAIParsesStructuredReply(t *testing.T) {
 	srv, _ := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
-	result, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+	result, err := NewOpenAI("k", WithBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestOpenAIErrorsTellWhetherTheProviderReplied(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			srv, _ := fakeOpenAI(t, tc.status, tc.reply)
-			_, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+			_, err := NewOpenAI("k", WithBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
 			assertReplied(t, err, tc.replied, Usage{InputTokens: 120, OutputTokens: 45})
 		})
 	}
@@ -183,7 +183,7 @@ func TestOpenAIErrorsTellWhetherTheProviderReplied(t *testing.T) {
 	t.Run("connection error", func(t *testing.T) {
 		srv, _ := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
 		srv.Close()
-		_, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n"})
+		_, err := NewOpenAI("k", WithBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n"})
 		assertReplied(t, err, false, Usage{})
 	})
 }
@@ -204,7 +204,7 @@ func assertReplied(t *testing.T, err error, replied bool, usage Usage) {
 
 func TestOpenAIReportsTokenUsage(t *testing.T) {
 	srv, _ := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
-	result, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+	result, err := NewOpenAI("k", WithBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestOpenAIReportsTokenUsage(t *testing.T) {
 func TestOpenAIOutputLimitScalesWithQuestionCount(t *testing.T) {
 	limit := func(count int) float64 {
 		srv, captured := fakeOpenAI(t, http.StatusOK, chatReply(generatedJSON))
-		if _, err := NewOpenAI("k", "m", WithBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: count}}); err != nil {
+		if _, err := NewOpenAI("k", WithBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n", Settings: Settings{QuestionCount: count}}); err != nil {
 			t.Fatal(err)
 		}
 		return captured.Body["max_completion_tokens"].(float64)

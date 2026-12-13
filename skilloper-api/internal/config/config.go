@@ -30,12 +30,6 @@ const (
 
 const MinJWTSecretLength = 32
 
-const (
-	RegistrationInvite = "invite"
-	RegistrationOpen   = "open"
-	RegistrationClosed = "closed"
-)
-
 var DefaultStaticMode = StaticModeEmbed
 
 func init() {
@@ -62,8 +56,6 @@ type Config struct {
 	StaticMode         string
 	StaticDir          string
 	Generation         GenerationConfig
-	RegistrationMode   string
-	InviteExpiry       time.Duration
 	// TrustedProxies are the proxies whose client-IP headers are believed; none by default.
 	TrustedProxies []string
 	// ClientIPHeader replaces X-Forwarded-For / X-Real-IP as the header read from trusted proxies.
@@ -87,15 +79,32 @@ var providerNames = map[string]string{
 	ProviderAnthropic: "Anthropic",
 }
 
+// GenerationConfig is the Operator's part of Generation; the rest are Server settings (ADR 0006).
 type GenerationConfig struct {
-	Enabled            bool
-	Provider           string
-	APIKey             string
-	Model              string
-	DailyQuestionQuota int
-	MaxNotesBytes      int
-	MaxInputBytes      int
-	MaxQuestions       int
+	Provider string
+	APIKey   string
+}
+
+// removedVars became Server settings; they are only checked for presence, never read.
+var removedVars = []string{
+	"GENERATION_ENABLED",
+	"GENERATION_MODEL",
+	"GENERATION_DAILY_QUESTION_QUOTA",
+	"GENERATION_MAX_QUESTIONS",
+	"GENERATION_MAX_NOTES_BYTES",
+	"GENERATION_MAX_INPUT_BYTES",
+	"REGISTRATION_MODE",
+	"INVITE_EXPIRY",
+}
+
+// RemovedVarWarnings names each removed var that is still set, without its value.
+func RemovedVarWarnings() []string {
+	set := setVars(removedVars...)
+	warnings := make([]string, 0, len(set))
+	for _, name := range set {
+		warnings = append(warnings, fmt.Sprintf("%s was removed and is ignored: an Admin sets it in the app under Profile > Server settings", name))
+	}
+	return warnings
 }
 
 // DatabaseConfig is the part of the config needed to open the database, loadable on its own.
@@ -178,8 +187,6 @@ func Load() *Config {
 		StaticMode:         getEnv("STATIC_MODE", DefaultStaticMode),
 		StaticDir:          getEnv("STATIC_DIR", ""),
 		Generation:         parseGenerationConfig(),
-		RegistrationMode:   getEnv("REGISTRATION_MODE", RegistrationInvite),
-		InviteExpiry:       parseInviteExpiry(),
 		TrustedProxies:     parseList(getEnv("TRUSTED_PROXIES", "")),
 		ClientIPHeader:     getEnv("CLIENT_IP_HEADER", ""),
 		LoginMaxFailures:   getEnvInt("LOGIN_MAX_FAILURES", 5),
@@ -196,13 +203,11 @@ func Load() *Config {
 			log.Printf("%s was removed and is ignored: rate limiting is always on (in Redis when REDIS_URL is set, otherwise in memory)", removed)
 		}
 	}
+	for _, warning := range RemovedVarWarnings() {
+		log.Print(warning)
+	}
 	if cfg.LoginMaxFailures < 1 {
 		log.Fatal("LOGIN_MAX_FAILURES must be at least 1")
-	}
-	switch cfg.RegistrationMode {
-	case RegistrationInvite, RegistrationOpen, RegistrationClosed:
-	default:
-		log.Fatalf("Invalid REGISTRATION_MODE: %s (must be 'invite', 'open' or 'closed')", cfg.RegistrationMode)
 	}
 	if err := cfg.Generation.validate(); err != nil {
 		log.Fatal(err)
@@ -299,15 +304,6 @@ func parseList(value string) []string {
 	return items
 }
 
-func parseInviteExpiry() time.Duration {
-	value := getEnv("INVITE_EXPIRY", "48h")
-	d, err := time.ParseDuration(value)
-	if err != nil || d <= 0 {
-		log.Fatalf("Invalid INVITE_EXPIRY: %s (use a duration such as 48h)", value)
-	}
-	return d
-}
-
 // parseAllowedOrigins parses the ALLOWED_ORIGINS environment variable
 func parseAllowedOrigins() []string {
 	originsStr := getEnv("ALLOWED_ORIGINS", "")
@@ -358,15 +354,6 @@ func setVars(keys ...string) []string {
 		}
 	}
 	return set
-}
-
-// getEnvBool gets an environment variable as boolean
-func getEnvBool(key string, defaultValue bool) bool {
-	value := os.Getenv(key)
-	if value == "" {
-		return defaultValue
-	}
-	return strings.ToLower(value) == "true" || value == "1"
 }
 
 // parseRateLimitConfig parses rate limiting configuration
@@ -439,41 +426,44 @@ func parseTLSConfig() TLSConfig {
 }
 
 func parseGenerationConfig() GenerationConfig {
-	provider := getEnv("GENERATION_PROVIDER", ProviderAnthropic)
 	return GenerationConfig{
-		Enabled:            getEnvBool("GENERATION_ENABLED", false),
-		Provider:           provider,
-		APIKey:             mustSecret("GENERATION_API_KEY"),
-		Model:              getEnv("GENERATION_MODEL", defaultGenerationModels[provider]),
-		DailyQuestionQuota: getEnvInt("GENERATION_DAILY_QUESTION_QUOTA", 100),
-		MaxNotesBytes:      getEnvInt("GENERATION_MAX_NOTES_BYTES", 100*1024),
-		MaxInputBytes:      getEnvInt("GENERATION_MAX_INPUT_BYTES", 150*1024),
-		MaxQuestions:       getEnvInt("GENERATION_MAX_QUESTIONS", 30),
+		Provider: getEnv("GENERATION_PROVIDER", ProviderAnthropic),
+		APIKey:   mustSecret("GENERATION_API_KEY"),
 	}
 }
 
 func (g GenerationConfig) validate() error {
-	for old, replacement := range map[string]string{"OPENAI_API_KEY": "GENERATION_API_KEY", "OPENAI_MODEL": "GENERATION_MODEL"} {
-		if os.Getenv(old) != "" {
-			return fmt.Errorf("%s was renamed to %s", old, replacement)
-		}
+	if os.Getenv("OPENAI_API_KEY") != "" {
+		return errors.New("OPENAI_API_KEY was renamed to GENERATION_API_KEY")
 	}
-	if !g.Enabled {
+	if !g.Available() {
 		return nil
 	}
 	if _, ok := providerNames[g.Provider]; !ok {
 		return fmt.Errorf("invalid GENERATION_PROVIDER: %s (must be 'openai' or 'anthropic')", g.Provider)
 	}
-	if g.APIKey == "" {
-		return errors.New("GENERATION_API_KEY (or GENERATION_API_KEY_FILE) is required when GENERATION_ENABLED=true")
-	}
 	return nil
 }
 
-// ProviderName is the Provider's display name, or empty when generation is off.
+// Available reports whether Generation is offered: exactly when the Provider's API key is set.
+func (g GenerationConfig) Available() bool {
+	return g.APIKey != ""
+}
+
+// ProviderName is the Provider's display name, or empty when no API key is set.
 func (g GenerationConfig) ProviderName() string {
-	if !g.Enabled {
+	if !g.Available() {
 		return ""
 	}
+	return providerNames[g.Provider]
+}
+
+// DefaultModel is the Provider's model used until an Admin sets another in Server settings.
+func (g GenerationConfig) DefaultModel() string {
+	return defaultGenerationModels[g.Provider]
+}
+
+// ProviderDisplayName is the Provider's display name, whether or not a key is set.
+func (g GenerationConfig) ProviderDisplayName() string {
 	return providerNames[g.Provider]
 }

@@ -146,42 +146,6 @@ func TestNormalizeDBDriver(t *testing.T) {
 	}
 }
 
-func TestGetEnvBool(t *testing.T) {
-	tests := []struct {
-		name         string
-		envValue     string
-		envSet       bool
-		defaultValue bool
-		want         bool
-	}{
-		{"true string", "true", true, false, true},
-		{"TRUE string", "TRUE", true, false, true},
-		{"True mixed case", "True", true, false, true},
-		{"1 string", "1", true, false, true},
-		{"false string", "false", true, true, false},
-		{"0 string", "0", true, true, false},
-		{"empty with default true", "", true, true, true},
-		{"not set with default false", "", false, false, false},
-		{"not set with default true", "", false, true, true},
-		{"random string is false", "yes", true, true, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.envSet {
-				t.Setenv("TEST_BOOL", tt.envValue)
-			}
-			// When envSet is false, rely on env var not being set.
-			// t.Setenv restores state after each subtest, so this works correctly.
-
-			got := getEnvBool("TEST_BOOL", tt.defaultValue)
-			if got != tt.want {
-				t.Errorf("getEnvBool() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestTLSConfig_Enabled(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -298,18 +262,16 @@ func TestConfig_StaticServing(t *testing.T) {
 }
 
 func TestGenerationConfigValidate(t *testing.T) {
-	valid := GenerationConfig{Enabled: true, Provider: ProviderAnthropic, APIKey: "k"}
 	cases := map[string]struct {
 		cfg     GenerationConfig
 		env     map[string]string
 		wantErr string
 	}{
-		"valid":            {cfg: valid},
-		"disabled":         {cfg: GenerationConfig{}},
-		"missing key":      {cfg: GenerationConfig{Enabled: true, Provider: ProviderOpenAI}, wantErr: "GENERATION_API_KEY"},
-		"unknown provider": {cfg: GenerationConfig{Enabled: true, Provider: "gemini", APIKey: "k"}, wantErr: "GENERATION_PROVIDER"},
-		"old key":          {cfg: valid, env: map[string]string{"OPENAI_API_KEY": "sk"}, wantErr: "OPENAI_API_KEY was renamed to GENERATION_API_KEY"},
-		"old model":        {cfg: GenerationConfig{}, env: map[string]string{"OPENAI_MODEL": "gpt"}, wantErr: "OPENAI_MODEL was renamed to GENERATION_MODEL"},
+		"valid":                    {cfg: GenerationConfig{Provider: ProviderAnthropic, APIKey: "k"}},
+		"no key":                   {cfg: GenerationConfig{Provider: "gemini"}},
+		"unknown provider":         {cfg: GenerationConfig{Provider: "gemini", APIKey: "k"}, wantErr: "GENERATION_PROVIDER"},
+		"old key":                  {cfg: GenerationConfig{}, env: map[string]string{"OPENAI_API_KEY": "sk"}, wantErr: "OPENAI_API_KEY was renamed to GENERATION_API_KEY"},
+		"removed vars don't block": {cfg: GenerationConfig{}, env: map[string]string{"GENERATION_ENABLED": "true", "GENERATION_MODEL": "gpt"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -327,24 +289,71 @@ func TestGenerationConfigValidate(t *testing.T) {
 	}
 }
 
-func TestGenerationModelDefaultsByProvider(t *testing.T) {
-	t.Setenv("GENERATION_ENABLED", "true")
+func TestGenerationIsAvailableExactlyWhenAKeyIsSet(t *testing.T) {
 	t.Setenv("GENERATION_PROVIDER", "")
-	if got := parseGenerationConfig().Provider; got != ProviderAnthropic {
-		t.Errorf("expected anthropic by default, got %s", got)
+	t.Setenv("GENERATION_API_KEY", "")
+	t.Setenv("GENERATION_ENABLED", "true")
+	cfg := parseGenerationConfig()
+	if cfg.Available() || cfg.ProviderName() != "" {
+		t.Errorf("no key, no Generation, even with GENERATION_ENABLED=true: %+v", cfg)
 	}
+
+	t.Setenv("GENERATION_API_KEY", "sk-test")
+	t.Setenv("GENERATION_ENABLED", "")
+	cfg = parseGenerationConfig()
+	if !cfg.Available() || cfg.Provider != ProviderAnthropic || cfg.ProviderName() != "Anthropic" {
+		t.Errorf("a key makes Generation available with the default Provider: %+v", cfg)
+	}
+}
+
+func TestDefaultModelFollowsTheProvider(t *testing.T) {
 	for provider, want := range map[string]string{ProviderOpenAI: "gpt-4.1-mini", ProviderAnthropic: "claude-opus-5-5"} {
-		t.Setenv("GENERATION_PROVIDER", provider)
-		cfg := parseGenerationConfig()
-		if cfg.Model != want {
-			t.Errorf("%s: expected %s, got %s", provider, want, cfg.Model)
-		}
-		if cfg.ProviderName() != providerNames[provider] {
-			t.Errorf("%s: unexpected display name %q", provider, cfg.ProviderName())
+		if got := (GenerationConfig{Provider: provider}).DefaultModel(); got != want {
+			t.Errorf("%s: expected %s, got %s", provider, want, got)
 		}
 	}
-	t.Setenv("GENERATION_MODEL", "custom")
-	if got := parseGenerationConfig().Model; got != "custom" {
-		t.Errorf("GENERATION_MODEL should win, got %s", got)
+}
+
+func TestEachRemovedVarStillSetGetsOneWarningWithoutItsValue(t *testing.T) {
+	removed := map[string]string{
+		"GENERATION_ENABLED":              "true",
+		"GENERATION_MODEL":                "secret-model-value",
+		"GENERATION_DAILY_QUESTION_QUOTA": "4242",
+		"GENERATION_MAX_QUESTIONS":        "17",
+		"GENERATION_MAX_NOTES_BYTES":      "99999",
+		"GENERATION_MAX_INPUT_BYTES":      "88888",
+		"REGISTRATION_MODE":               "open",
+		"INVITE_EXPIRY":                   "72h",
+	}
+	for name := range removed {
+		t.Setenv(name, "")
+	}
+	if got := RemovedVarWarnings(); len(got) != 0 {
+		t.Fatalf("nothing set, nothing to warn about: %v", got)
+	}
+
+	for name, value := range removed {
+		t.Setenv(name, value)
+	}
+	warnings := RemovedVarWarnings()
+	if len(warnings) != len(removed) {
+		t.Fatalf("expected %d warnings, got %d: %v", len(removed), len(warnings), warnings)
+	}
+	for name, value := range removed {
+		count := 0
+		for _, w := range warnings {
+			if strings.Contains(w, name+" ") {
+				count++
+				if !strings.Contains(w, "Server settings") {
+					t.Errorf("the warning should say where the setting lives now: %s", w)
+				}
+			}
+			if strings.Contains(w, value) {
+				t.Errorf("warnings never include values, found %q in %s", value, w)
+			}
+		}
+		if count != 1 {
+			t.Errorf("expected one warning for %s, got %d", name, count)
+		}
 	}
 }

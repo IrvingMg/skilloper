@@ -14,6 +14,7 @@ import '../models/pagination.dart';
 import '../models/plan.dart';
 import '../models/quiz.dart';
 import '../models/rating.dart';
+import '../models/server_settings.dart';
 import 'api_config.dart';
 import 'auth_service.dart';
 
@@ -911,6 +912,42 @@ class ApiService {
       rethrow;
     } on Exception catch (e) {
       throw _handleException(e, 'update user');
+    }
+  }
+
+  Future<ServerSettings> getServerSettings() async {
+    try {
+      final response = await _authenticatedGet(
+        Uri.parse('$baseUrl${ApiEndpoints.settings}'),
+      );
+      _handleHttpResponse(response, 'load server settings');
+      return ServerSettings.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'load server settings');
+    }
+  }
+
+  /// Saves only the given fields; the server saves all of them or none.
+  Future<ServerSettings> updateServerSettings(
+    Map<String, Object> changes,
+  ) async {
+    try {
+      final response = await _authenticatedPatch(
+        Uri.parse('$baseUrl${ApiEndpoints.settings}'),
+        body: json.encode(changes),
+      );
+      _handleHttpResponse(response, 'save server settings');
+      return ServerSettings.fromJson(
+        json.decode(response.body) as Map<String, dynamic>,
+      );
+    } on ApiException {
+      rethrow;
+    } on Exception catch (e) {
+      throw _handleException(e, 'save server settings');
     }
   }
 

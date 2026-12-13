@@ -21,12 +21,12 @@ const (
 )
 
 type InviteService struct {
-	db     *gorm.DB
-	expiry time.Duration
+	db       *gorm.DB
+	settings *SettingsService
 }
 
-func NewInviteService(db *gorm.DB, expiry time.Duration) *InviteService {
-	return &InviteService{db: db, expiry: expiry}
+func NewInviteService(db *gorm.DB, settings *SettingsService) *InviteService {
+	return &InviteService{db: db, settings: settings}
 }
 
 func (s *InviteService) Create(adminID uint, req models.CreateInviteRequest) (*models.InviteResponse, error) {
@@ -45,7 +45,7 @@ func (s *InviteService) Create(adminID uint, req models.CreateInviteRequest) (*m
 		Code:        code,
 		Plan:        plan,
 		CreatedByID: adminID,
-		ExpiresAt:   time.Now().Add(s.expiry),
+		ExpiresAt:   time.Now().Add(s.settings.Current().InviteExpiry()),
 	}
 	if err := s.db.Create(&invite).Error; err != nil {
 		return nil, apperrors.NewDatabaseError("INVITE_CREATE_FAILED", "failed to create invite", err)

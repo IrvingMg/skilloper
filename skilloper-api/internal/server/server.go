@@ -57,6 +57,8 @@ type Server struct {
 	answerHandler     *handlers.AnswerHandler
 	userHandler       *handlers.UserHandler
 	generationHandler *handlers.GenerationHandler
+	settingsHandler   *handlers.SettingsHandler
+	settingsService   *services.SettingsService
 	generationService *services.GenerationService
 	healthHandler     *handlers.HealthHandler
 }
@@ -104,7 +106,9 @@ func (s *Server) Initialize() error {
 	if err := s.setupRateLimiters(); err != nil {
 		return err
 	}
-	s.setupServices()
+	if err := s.setupServices(); err != nil {
+		return err
+	}
 	s.setupRoutes()
 	if err := s.setupStaticFiles(); err != nil {
 		return err
@@ -145,10 +149,23 @@ func (s *Server) setupRateLimiters() error {
 	return nil
 }
 
-func (s *Server) setupServices() {
+func (s *Server) setupServices() error {
 	s.log.Info("Setting up services and handlers")
 
-	s.authService = services.NewAuthService(s.db, s.config.JWTSecret, s.config.JWTExpiry, s.config.RefreshTokenExpiry, s.config.RegistrationMode, s.rateLimiters.LoginFailures, s.log)
+	if s.quizGenerator == nil && s.config.Generation.Available() {
+		s.quizGenerator = newQuizGenerator(s.config.Generation)
+	}
+	var checker services.ModelChecker
+	if s.quizGenerator != nil {
+		checker = s.quizGenerator
+	}
+	settingsService, err := services.NewSettingsService(s.db, s.log, s.config.Generation, checker)
+	if err != nil {
+		return err
+	}
+	s.settingsService = settingsService
+
+	s.authService = services.NewAuthService(s.db, s.config.JWTSecret, s.config.JWTExpiry, s.config.RefreshTokenExpiry, s.settingsService, s.rateLimiters.LoginFailures, s.log)
 	collectionService := services.NewCollectionService(s.db, s.log)
 	quizService := services.NewQuizService(s.db, s.log, collectionService)
 	attemptService := services.NewAttemptService(s.db, s.log)
@@ -156,20 +173,19 @@ func (s *Server) setupServices() {
 	healthService := services.NewHealthService()
 
 	errHandler := handlers.NewErrorHandler(s.log)
-	s.authHandler = handlers.NewAuthHandler(s.authService, errHandler, s.log, s.config.Generation.ProviderName())
+	s.authHandler = handlers.NewAuthHandler(s.authService, s.settingsService, errHandler, s.log)
 	s.quizHandler = handlers.NewQuizHandler(quizService, errHandler, s.log)
 	s.collectionHandler = handlers.NewCollectionHandler(collectionService, errHandler, s.log)
 	s.attemptHandler = handlers.NewAttemptHandler(attemptService, errHandler, s.log)
 	s.answerHandler = handlers.NewAnswerHandler(answerService, errHandler, s.log)
 	s.healthHandler = handlers.NewHealthHandler(healthService, s.log)
-	s.userHandler = handlers.NewUserHandler(services.NewUserService(s.db), services.NewInviteService(s.db, s.config.InviteExpiry), errHandler)
+	s.userHandler = handlers.NewUserHandler(services.NewUserService(s.db), services.NewInviteService(s.db, s.settingsService), errHandler)
 
-	if s.quizGenerator == nil && s.config.Generation.Enabled {
-		s.quizGenerator = newQuizGenerator(s.config.Generation)
-	}
-	s.generationService = services.NewGenerationService(s.db, s.log, s.config.Generation, s.quizGenerator, quizService)
+	s.generationService = services.NewGenerationService(s.db, s.log, s.config.Generation, s.settingsService, s.quizGenerator, quizService)
 	s.generationService.RecoverAndCleanup()
 	s.generationHandler = handlers.NewGenerationHandler(s.generationService, errHandler)
+	s.settingsHandler = handlers.NewSettingsHandler(s.settingsService, errHandler)
+	return nil
 }
 
 func (s *Server) setupRoutes() {
@@ -204,6 +220,8 @@ func (s *Server) setupRoutes() {
 		protected.POST("/invites", middleware.RequireAdmin(), s.userHandler.CreateInvite)
 		protected.GET("/invites", middleware.RequireAdmin(), s.userHandler.ListInvites)
 		protected.POST("/invites/:id/revocation", middleware.RequireAdmin(), s.userHandler.RevokeInvite)
+		protected.GET("/settings", middleware.RequireAdmin(), s.settingsHandler.GetSettings)
+		protected.PATCH("/settings", middleware.RequireAdmin(), s.settingsHandler.UpdateSettings)
 
 		// Quiz routes
 		protected.GET("/quizzes/summaries", s.quizHandler.GetQuizSummaries)
@@ -497,7 +515,7 @@ func (s *Server) Shutdown() {
 
 func newQuizGenerator(cfg config.GenerationConfig) generator.QuizGenerator {
 	if cfg.Provider == config.ProviderAnthropic {
-		return generator.NewAnthropic(cfg.APIKey, cfg.Model)
+		return generator.NewAnthropic(cfg.APIKey)
 	}
-	return generator.NewOpenAI(cfg.APIKey, cfg.Model)
+	return generator.NewOpenAI(cfg.APIKey)
 }

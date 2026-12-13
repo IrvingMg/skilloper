@@ -50,4 +50,5 @@ class ApiEndpoints {
   static const String registration = '/registration';
   static const String invites = '/invites';
   static String inviteRevocation(int id) => '/invites/$id/revocation';
+  static const String settings = '/settings';
 }

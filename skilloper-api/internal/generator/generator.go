@@ -86,8 +86,12 @@ func outputTokenLimit(questionCount, perQuestion, margin, ceiling int) int {
 	return min(max(questionCount, 1)*perQuestion+margin, ceiling)
 }
 
+// QuizGenerator takes the model with each call, so a new model in Server settings applies to the
+// next Generation while running ones keep theirs.
 type QuizGenerator interface {
-	Generate(ctx context.Context, in Input) (*Result, error)
+	Generate(ctx context.Context, model string, in Input) (*Result, error)
+	// CheckModel returns the Provider's reason when it doesn't accept the model for the configured key.
+	CheckModel(ctx context.Context, model string) error
 }
 
 //go:embed prompt.md
@@ -98,6 +102,17 @@ const (
 	schemaArray = "array"
 	schemaItems = "items"
 )
+
+// errorMessage is the message in a Provider's error body, both shaped {"error": {"message": ...}}.
+func errorMessage(body string) string {
+	var parsed struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal([]byte(body), &parsed)
+	return parsed.Error.Message
+}
 
 func decodeQuestions(content string) ([]models.SimplifiedQuestion, error) {
 	var out struct {

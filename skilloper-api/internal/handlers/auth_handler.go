@@ -15,18 +15,18 @@ import (
 )
 
 type AuthHandler struct {
-	service            *services.AuthService
-	log                *zap.Logger
-	errH               *ErrorHandler
-	generationProvider string
+	service  *services.AuthService
+	settings *services.SettingsService
+	log      *zap.Logger
+	errH     *ErrorHandler
 }
 
-func NewAuthHandler(service *services.AuthService, errH *ErrorHandler, log *zap.Logger, generationProvider string) *AuthHandler {
+func NewAuthHandler(service *services.AuthService, settings *services.SettingsService, errH *ErrorHandler, log *zap.Logger) *AuthHandler {
 	return &AuthHandler{
-		service:            service,
-		log:                log,
-		errH:               errH,
-		generationProvider: generationProvider,
+		service:  service,
+		settings: settings,
+		log:      log,
+		errH:     errH,
 	}
 }
 
@@ -43,6 +43,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		h.errH.Handle(c, err, "register_user")
 		return
 	}
+	h.describeGeneration(&user.User)
 
 	c.JSON(http.StatusCreated, user)
 }
@@ -65,7 +66,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		h.errH.Handle(c, err, "login_user")
 		return
 	}
-	h.nameProvider(&response.User)
+	h.describeGeneration(&response.User)
 
 	c.JSON(http.StatusCreated, response)
 }
@@ -137,14 +138,18 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		h.errH.Handle(c, err, "get_current_user")
 		return
 	}
-	h.nameProvider(user)
+	h.describeGeneration(user)
 
 	c.JSON(http.StatusOK, user)
 }
 
-func (h *AuthHandler) nameProvider(user *models.UserResponse) {
+// describeGeneration adds what the app shows about Generation; the server enforces the limits itself.
+func (h *AuthHandler) describeGeneration(user *models.UserResponse) {
+	settings := h.settings.Current()
+	user.MaxGenerationQuestions = settings.MaxGenerationQuestions
+	user.MaxStudyNotesKB = settings.MaxStudyNotesKB
 	if user.Plan == models.PlanPremium {
-		user.GenerationProvider = h.generationProvider
+		user.GenerationProvider = h.settings.ProviderName()
 	}
 }
 

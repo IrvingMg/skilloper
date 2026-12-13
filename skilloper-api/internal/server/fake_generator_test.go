@@ -23,6 +23,8 @@ const (
 type fakeGenerator struct {
 	mu       sync.Mutex
 	inputs   []generator.Input
+	models   []string
+	refused  map[string]string
 	outcomes []fakeOutcome
 	block    bool
 	release  chan struct{}
@@ -46,9 +48,28 @@ func blockingGenerator() *fakeGenerator {
 	return g
 }
 
-func (g *fakeGenerator) Generate(ctx context.Context, in generator.Input) (*generator.Result, error) {
+func (g *fakeGenerator) CheckModel(_ context.Context, model string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if msg, ok := g.refused[model]; ok {
+		return errors.New(msg)
+	}
+	return nil
+}
+
+func (g *fakeGenerator) refusesModel(model, msg string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.refused == nil {
+		g.refused = map[string]string{}
+	}
+	g.refused[model] = msg
+}
+
+func (g *fakeGenerator) Generate(ctx context.Context, model string, in generator.Input) (*generator.Result, error) {
 	g.mu.Lock()
 	g.inputs = append(g.inputs, in)
+	g.models = append(g.models, model)
 	var out *fakeOutcome
 	if len(g.outcomes) > 0 {
 		out = &g.outcomes[0]
@@ -113,6 +134,12 @@ func (g *fakeGenerator) lastInput() generator.Input {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.inputs[len(g.inputs)-1]
+}
+
+func (g *fakeGenerator) lastModel() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.models[len(g.models)-1]
 }
 
 func (g *fakeGenerator) calls() int {

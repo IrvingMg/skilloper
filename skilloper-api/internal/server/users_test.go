@@ -38,7 +38,7 @@ func TestCurrentUserNamesProviderWhenAllowedToGenerate(t *testing.T) {
 		t.Errorf("users who cannot generate get no provider, got %v", got)
 	}
 
-	off := newTestAPI(t, func(cfg *config.Config) { cfg.Generation.Enabled = false })
+	off := newTestAPI(t, withoutAPIKey)
 	if got := me(off.admin()); got != nil {
 		t.Errorf("no provider while generation is off, got %v", got)
 	}

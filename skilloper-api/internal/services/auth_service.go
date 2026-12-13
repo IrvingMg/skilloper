@@ -16,7 +16,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
-	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
 	apperrors "github.com/irvingmg/skilloper/skilloper-api/internal/errors"
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
@@ -53,7 +52,7 @@ type AuthService struct {
 	jwtSecret          []byte
 	jwtExpiry          time.Duration
 	refreshTokenExpiry time.Duration
-	registrationMode   string
+	settings           *SettingsService
 	loginFailures      LoginFailures
 	log                *zap.Logger
 }
@@ -65,29 +64,29 @@ type LoginFailures interface {
 	Clear(ip, username string) error
 }
 
-func NewAuthService(db *gorm.DB, jwtSecret string, jwtExpiry, refreshTokenExpiry time.Duration, registrationMode string, loginFailures LoginFailures, log *zap.Logger) *AuthService {
+func NewAuthService(db *gorm.DB, jwtSecret string, jwtExpiry, refreshTokenExpiry time.Duration, settings *SettingsService, loginFailures LoginFailures, log *zap.Logger) *AuthService {
 	return &AuthService{
 		db:                 db,
 		jwtSecret:          []byte(jwtSecret),
 		jwtExpiry:          jwtExpiry,
 		refreshTokenExpiry: refreshTokenExpiry,
-		registrationMode:   registrationMode,
+		settings:           settings,
 		loginFailures:      loginFailures,
 		log:                log,
 	}
 }
 
 func (s *AuthService) RegistrationMode() string {
-	return s.registrationMode
+	return s.settings.Current().RegistrationMode
 }
 
 func (s *AuthService) Register(req models.RegisterRequest) (*models.LoginResponse, error) {
 	plan := models.PlanFree
 	var invite *models.Invite
-	switch s.registrationMode {
-	case config.RegistrationClosed:
+	switch s.RegistrationMode() {
+	case models.RegistrationClosed:
 		return nil, apperrors.ErrRegistrationClosed
-	case config.RegistrationInvite:
+	case models.RegistrationInvite:
 		// Checked before the password is hashed, so requests without a valid code cost little.
 		var err error
 		if invite, err = findPendingInvite(s.db, req.InviteCode); err != nil {

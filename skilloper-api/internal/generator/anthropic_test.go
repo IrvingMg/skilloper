@@ -53,7 +53,7 @@ func fakeAnthropic(t *testing.T, model, text, stopReason string, stopDetails any
 func TestAnthropicRequestCarriesModelSchemaAndContext(t *testing.T) {
 	srv, captured := fakeAnthropic(t, "claude-test", generatedJSON, "end_turn", nil)
 
-	if _, err := NewAnthropic("sk-ant-test", "claude-test", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), sampleInput()); err != nil {
+	if _, err := NewAnthropic("sk-ant-test", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "claude-test", sampleInput()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -97,7 +97,7 @@ func TestAnthropicRequestCarriesModelSchemaAndContext(t *testing.T) {
 
 func TestAnthropicParsesReplyAndAnsweringModel(t *testing.T) {
 	srv, _ := fakeAnthropic(t, "claude-fallback", generatedJSON, "end_turn", nil)
-	result, err := NewAnthropic("k", "claude-test", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
+	result, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "claude-test", Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1, MaxOptions: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 				_, _ = w.Write([]byte(`{"type":"error","error":{"type":"api_error","message":"nope"}}`))
 			}))
 			t.Cleanup(srv.Close)
-			_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+			_, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", input)
 			assertReplied(t, err, false, Usage{})
 		})
 	}
@@ -129,7 +129,7 @@ func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 	t.Run("connection error", func(t *testing.T) {
 		srv, _ := fakeAnthropic(t, "m", generatedJSON, "end_turn", nil)
 		srv.Close()
-		_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+		_, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", input)
 		assertReplied(t, err, false, Usage{})
 	})
 
@@ -155,7 +155,7 @@ func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 
 	t.Run("overloaded before any content", func(t *testing.T) {
 		srv := streamThenStop(t, map[string]any{"type": "error", "error": map[string]any{"type": "overloaded_error", "message": "Overloaded"}})
-		_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+		_, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", input)
 		assertReplied(t, err, false, Usage{})
 	})
 
@@ -164,7 +164,7 @@ func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 			map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}},
 			map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": `{"questions": [`}},
 		)
-		_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+		_, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", input)
 		assertReplied(t, err, true, Usage{InputTokens: 10})
 	})
 
@@ -179,7 +179,7 @@ func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			srv, _ := fakeAnthropic(t, "m", tc.text, tc.stopReason, tc.stopDetails)
-			_, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), input)
+			_, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", input)
 			assertReplied(t, err, true, Usage{InputTokens: 10, OutputTokens: 5})
 		})
 	}
@@ -187,7 +187,7 @@ func TestAnthropicErrorsTellWhetherTheProviderReplied(t *testing.T) {
 
 func TestAnthropicReportsTokenUsage(t *testing.T) {
 	srv, _ := fakeAnthropic(t, "m", generatedJSON, "end_turn", nil)
-	result, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1}})
+	result, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n", Settings: Settings{QuestionCount: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestAnthropicReportsTokenUsage(t *testing.T) {
 func TestAnthropicOutputLimitScalesWithQuestionCount(t *testing.T) {
 	limit := func(count int) float64 {
 		srv, captured := fakeAnthropic(t, "m", generatedJSON, "end_turn", nil)
-		if _, err := NewAnthropic("k", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n", Settings: Settings{QuestionCount: count}}); err != nil {
+		if _, err := NewAnthropic("k", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n", Settings: Settings{QuestionCount: count}}); err != nil {
 			t.Fatal(err)
 		}
 		return captured.Body["max_tokens"].(float64)
@@ -217,7 +217,7 @@ func TestAnthropicIgnoresEnvironmentCredentials(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "from-env")
 	t.Setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:1")
 	srv, captured := fakeAnthropic(t, "m", generatedJSON, "end_turn", nil)
-	if _, err := NewAnthropic("configured", "m", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), Input{StudyNotes: "n"}); err != nil {
+	if _, err := NewAnthropic("configured", WithAnthropicBaseURL(srv.URL)).Generate(context.Background(), "m", Input{StudyNotes: "n"}); err != nil {
 		t.Fatal(err)
 	}
 	if captured.Auth != "Bearer configured" {

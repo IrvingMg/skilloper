@@ -20,7 +20,9 @@ import (
 )
 
 const (
-	generationTimeout   = 5 * time.Minute
+	generationTimeout = 5 * time.Minute
+	// promptMargin is what the prompt may hold beyond the Study Notes limit.
+	promptMargin        = 50 * 1024
 	generationRetention = 7 * 24 * time.Hour
 	quotaWindow         = 24 * time.Hour
 
@@ -58,13 +60,14 @@ type GenerationService struct {
 	db          *gorm.DB
 	log         *zap.Logger
 	cfg         config.GenerationConfig
+	settings    *SettingsService
 	generator   generator.QuizGenerator
 	quizService *QuizService
 	inFlight    sync.WaitGroup
 }
 
-func NewGenerationService(db *gorm.DB, log *zap.Logger, cfg config.GenerationConfig, gen generator.QuizGenerator, quizService *QuizService) *GenerationService {
-	return &GenerationService{db: db, log: log, cfg: cfg, generator: gen, quizService: quizService}
+func NewGenerationService(db *gorm.DB, log *zap.Logger, cfg config.GenerationConfig, settings *SettingsService, gen generator.QuizGenerator, quizService *QuizService) *GenerationService {
+	return &GenerationService{db: db, log: log, cfg: cfg, settings: settings, generator: gen, quizService: quizService}
 }
 
 // Wait blocks until in-flight Generations finish.
@@ -93,6 +96,7 @@ func (s *GenerationService) deleteExpired() {
 }
 
 type generationRequest struct {
+	model string
 	input generator.Input
 	draft models.DraftQuizResponse
 }
@@ -102,6 +106,9 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 	if err != nil {
 		return nil, err
 	}
+	// One read of the settings, so a change during this request can't mix old and new limits.
+	settings := s.settings.Current()
+	model := s.settings.Model()
 
 	if len(req.Focus) > models.MaxGenerationFocusLength {
 		return nil, apperrors.ErrFocusTooLong
@@ -137,13 +144,14 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 			return err
 		}
 		var err error
-		if request, err = s.prepare(&gen, req); err != nil {
+		if request, err = s.prepare(&gen, req, settings); err != nil {
 			return err
 		}
+		request.model = model
 		request.input.Instructions = user.GenerationInstructions
 		request.input.UsualDislikes = learned.UsualDislikes
 		request.input.LikedElsewhere = learned.LikedElsewhere
-		if err := s.fitInput(request); err != nil {
+		if err := s.fitInput(request, settings.MaxStudyNotesBytes()+promptMargin); err != nil {
 			return err
 		}
 
@@ -158,7 +166,7 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 		}
 
 		if !user.IsAdmin {
-			if err := s.checkQuota(tx, userID, gen.QuestionCount); err != nil {
+			if err := s.checkQuota(tx, userID, gen.QuestionCount, settings.DailyQuestionQuota); err != nil {
 				return err
 			}
 		}
@@ -181,7 +189,7 @@ func (s *GenerationService) Create(userID uint, req models.CreateGenerationReque
 
 // generationUser returns the user when they may generate on this server.
 func (s *GenerationService) generationUser(userID uint) (*models.User, error) {
-	if !s.cfg.Enabled || s.generator == nil {
+	if !s.cfg.Available() || s.generator == nil {
 		return nil, apperrors.ErrGenerationDisabled
 	}
 	var user models.User
@@ -204,13 +212,13 @@ func lockUser(tx *gorm.DB, userID uint) error {
 	return nil
 }
 
-func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested int) error {
-	quota, err := s.quotaUsage(tx, userID)
+func (s *GenerationService) checkQuota(tx *gorm.DB, userID uint, requested, limit int) error {
+	quota, err := s.quotaUsage(tx, userID, limit)
 	if err != nil {
 		return err
 	}
 	if requested > *quota.Remaining {
-		return apperrors.NewQuotaExceededError(*quota.Remaining, s.cfg.DailyQuestionQuota)
+		return apperrors.NewQuotaExceededError(*quota.Remaining, limit)
 	}
 	return nil
 }
@@ -224,10 +232,10 @@ func (s *GenerationService) Quota(userID uint) (*models.GenerationQuotaResponse,
 	if user.IsAdmin {
 		return &models.GenerationQuotaResponse{Unlimited: true}, nil
 	}
-	return s.quotaUsage(s.db, userID)
+	return s.quotaUsage(s.db, userID, s.settings.Current().DailyQuestionQuota)
 }
 
-func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint) (*models.GenerationQuotaResponse, error) {
+func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint, limit int) (*models.GenerationQuotaResponse, error) {
 	var counted []models.Generation
 	if err := tx.Unscoped().Select("question_count", "created_at").
 		Where("user_id = ? AND (status <> ? OR counted = ?) AND created_at > ?", userID, models.GenerationStatusFailed, true, time.Now().Add(-quotaWindow)).
@@ -239,7 +247,6 @@ func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint) (*models.Genera
 	for _, g := range counted {
 		used += g.QuestionCount
 	}
-	limit := s.cfg.DailyQuestionQuota
 	used = min(used, limit)
 	remaining := limit - used
 	quota := &models.GenerationQuotaResponse{Limit: &limit, Used: &used, Remaining: &remaining}
@@ -251,27 +258,27 @@ func (s *GenerationService) quotaUsage(tx *gorm.DB, userID uint) (*models.Genera
 }
 
 // fitInput leaves out existing questions to keep the Provider's input under the cap, or refuses when it can't.
-func (s *GenerationService) fitInput(request *generationRequest) error {
-	fitted, ok := generator.Fit(request.input, s.cfg.MaxInputBytes)
+func (s *GenerationService) fitInput(request *generationRequest, maxBytes int) error {
+	fitted, ok := generator.Fit(request.input, maxBytes)
 	if !ok {
 		return apperrors.NewValidationError("GENERATION_INPUT_TOO_LARGE",
 			fmt.Sprintf("the study notes, focus, generation instructions and question to replace are %d KB, the limit is %d KB",
-				(generator.MessageSize(fitted)+1023)/1024, s.cfg.MaxInputBytes/1024))
+				(generator.MessageSize(fitted)+1023)/1024, maxBytes/1024))
 	}
 	request.input = fitted
 	return nil
 }
 
-func (s *GenerationService) validateCount(count int) error {
-	if count < 1 || count > s.cfg.MaxQuestions {
+func validateCount(count, maxQuestions int) error {
+	if count < 1 || count > maxQuestions {
 		return apperrors.NewValidationError("INVALID_QUESTION_COUNT",
-			fmt.Sprintf("question_count must be between 1 and %d", s.cfg.MaxQuestions))
+			fmt.Sprintf("question_count must be between 1 and %d", maxQuestions))
 	}
 	return nil
 }
 
 // prepare checks the request and builds the Provider input; the Study Notes live only in it.
-func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGenerationRequest) (*generationRequest, error) {
+func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGenerationRequest, settings models.ServerSettings) (*generationRequest, error) {
 	gen.Kind = req.Kind
 	gen.MaxOptions = normalizeMaxOptions(req.MaxOptions)
 	input := generator.Input{Focus: gen.Focus, Reason: gen.Reason}
@@ -305,13 +312,13 @@ func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGen
 		return nil, apperrors.ErrInvalidGenerationKind
 	}
 
-	notes, stripped, err := s.studyNotes(req.StudyNotes)
+	notes, stripped, err := studyNotes(req.StudyNotes, settings.MaxStudyNotesBytes())
 	if err != nil {
 		return nil, err
 	}
 	input.StudyNotes = notes
 	gen.ImagesStripped = stripped
-	if err := s.validateCount(gen.QuestionCount); err != nil {
+	if err := validateCount(gen.QuestionCount, settings.MaxGenerationQuestions); err != nil {
 		return nil, err
 	}
 	input.Settings = generator.Settings{MaxOptions: gen.MaxOptions, QuestionCount: gen.QuestionCount}
@@ -320,7 +327,7 @@ func (s *GenerationService) prepare(gen *models.Generation, req models.CreateGen
 }
 
 // studyNotes returns the given notes without images, and whether any were removed.
-func (s *GenerationService) studyNotes(given *string) (string, bool, error) {
+func studyNotes(given *string, maxBytes int) (string, bool, error) {
 	if given == nil {
 		return "", false, apperrors.ErrStudyNotesRequired
 	}
@@ -328,9 +335,9 @@ func (s *GenerationService) studyNotes(given *string) (string, bool, error) {
 	if strings.TrimSpace(notes) == "" {
 		return "", false, apperrors.ErrStudyNotesRequired
 	}
-	if len(notes) > s.cfg.MaxNotesBytes {
+	if len(notes) > maxBytes {
 		return "", false, apperrors.NewValidationError("STUDY_NOTES_TOO_LARGE",
-			fmt.Sprintf("study notes are %d KB, the limit is %d KB", (len(notes)+1023)/1024, s.cfg.MaxNotesBytes/1024))
+			fmt.Sprintf("study notes are %d KB, the limit is %d KB", (len(notes)+1023)/1024, maxBytes/1024))
 	}
 	return notes, stripped, nil
 }
@@ -438,7 +445,7 @@ func (s *GenerationService) generate(gen models.Generation, request generationRe
 	ctx, cancel := context.WithTimeout(context.Background(), generationTimeout)
 	defer cancel()
 
-	generated, err := s.generator.Generate(ctx, request.input)
+	generated, err := s.generator.Generate(ctx, request.model, request.input)
 	if err != nil {
 		s.log.Error("Generation failed", zap.Uint("generation_id", gen.ID), zap.Error(err))
 		update := failedUpdate(errGenerationProvider)

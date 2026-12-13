@@ -30,7 +30,8 @@ func loginFrom(api *testAPI, ip, username, password string) *response {
 }
 
 func TestRateLimitingIsAlwaysOn(t *testing.T) {
-	api := newTestAPI(t, withRegistrationMode(config.RegistrationOpen), func(c *config.Config) { c.RateLimit.RegisterRate = "1-M" })
+	api := newTestAPI(t, func(c *config.Config) { c.RateLimit.RegisterRate = "1-M" })
+	api.changeSettings(map[string]any{"registration_mode": "open"})
 	visitor := &client{api: api}
 	signup(visitor, "new_user", "").expect(http.StatusCreated)
 	signup(visitor, "new_user", "").expectError(http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED")

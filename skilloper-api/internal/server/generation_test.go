@@ -163,12 +163,13 @@ func TestGenerationIsOwnerOnly(t *testing.T) {
 
 func TestGenerationRefusals(t *testing.T) {
 	t.Run("disabled", func(t *testing.T) {
-		api := newTestAPI(t, func(c *config.Config) { c.Generation.Enabled = false })
+		api := newTestAPI(t, withoutAPIKey)
 		admin := api.admin()
 		admin.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusServiceUnavailable, "GENERATION_DISABLED")
 	})
 
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxNotesBytes = 100 })
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"max_study_notes_kb": 1})
 	gen := blockingGenerator()
 	api.restart(gen)
 	plain := api.createUser("plain_user", false)
@@ -176,12 +177,12 @@ func TestGenerationRefusals(t *testing.T) {
 
 	plain.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusForbidden, "PREMIUM_REQUIRED")
 	alice.do(http.MethodPost, "/api/v1/generations", newGeneration("   ", 1)).expectError(http.StatusBadRequest, "STUDY_NOTES_REQUIRED")
-	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(strings.Repeat("x", 101), 1)).expectError(http.StatusBadRequest, "STUDY_NOTES_TOO_LARGE")
+	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(strings.Repeat("x", 1025), 1)).expectError(http.StatusBadRequest, "STUDY_NOTES_TOO_LARGE")
 	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 31)).expectError(http.StatusBadRequest, "INVALID_QUESTION_COUNT")
 	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 0)).expectError(http.StatusBadRequest, "INVALID_QUESTION_COUNT")
 
 	// Images are stripped before measuring, so a large embedded image doesn't count.
-	withImage := studyNotes + "![big](data:image/png;base64," + strings.Repeat("A", 500) + ")"
+	withImage := studyNotes + "![big](data:image/png;base64," + strings.Repeat("A", 1500) + ")"
 	startGeneration(t, alice, newGeneration(withImage, 1))
 	<-gen.started
 	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(studyNotes, 1)).expectError(http.StatusConflict, "GENERATION_ALREADY_PENDING")
@@ -192,7 +193,8 @@ func TestGenerationRefusals(t *testing.T) {
 }
 
 func TestGenerationQuota(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.DailyQuestionQuota = 10 })
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"daily_question_quota": 10})
 	alice := api.createUser("alice_user", true)
 	admin := api.admin()
 
@@ -213,7 +215,8 @@ func TestGenerationQuota(t *testing.T) {
 }
 
 func TestGenerationQuotaEndpoint(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.DailyQuestionQuota = 10 })
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"daily_question_quota": 10})
 	alice := api.createUser("alice_user", true)
 	plain := api.createUser("plain_user", false)
 
@@ -403,7 +406,8 @@ func TestRegenerateQuestion(t *testing.T) {
 }
 
 func TestFollowUpsCheckStudyNotes(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxNotesBytes = 100 })
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"max_study_notes_kb": 1})
 	alice := api.createUser("alice_user", true)
 	current := draftQuestion("Weak?", 0, "")
 
@@ -416,9 +420,9 @@ func TestFollowUpsCheckStudyNotes(t *testing.T) {
 			delete(noNotes, "study_notes")
 			alice.do(http.MethodPost, "/api/v1/generations", noNotes).expectError(http.StatusBadRequest, "STUDY_NOTES_REQUIRED")
 			alice.do(http.MethodPost, "/api/v1/generations", body("  ")).expectError(http.StatusBadRequest, "STUDY_NOTES_REQUIRED")
-			alice.do(http.MethodPost, "/api/v1/generations", body(strings.Repeat("x", 101))).expectError(http.StatusBadRequest, "STUDY_NOTES_TOO_LARGE")
+			alice.do(http.MethodPost, "/api/v1/generations", body(strings.Repeat("x", 1025))).expectError(http.StatusBadRequest, "STUDY_NOTES_TOO_LARGE")
 
-			notes := "Intro ![diagram](data:image/png;base64," + strings.Repeat("A", 500) + ") end"
+			notes := "Intro ![diagram](data:image/png;base64," + strings.Repeat("A", 1500) + ") end"
 			g := waitForGeneration(t, alice, startGeneration(t, alice, body(notes)))
 			sent := api.generator().lastInput().StudyNotes
 			if g["images_stripped"] != true || strings.Contains(sent, "base64") || !strings.Contains(sent, "Intro") {
@@ -516,7 +520,8 @@ func TestResumeAndDiscard(t *testing.T) {
 }
 
 func TestDiscardingKeepsQuotaUsedAndClearsDraft(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.DailyQuestionQuota = 10 })
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"daily_question_quota": 10})
 	alice := api.createUser("alice_user", true)
 
 	id := waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 8)))["id"]
@@ -579,7 +584,8 @@ func TestDeletingAccountRemovesDiscardedGenerations(t *testing.T) {
 }
 
 func TestFailedGenerationsCountOnlyWhenTheProviderReplied(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.DailyQuestionQuota = 10 })
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"daily_question_quota": 10})
 	alice := api.createUser("alice_user", true)
 	used := func() float64 {
 		return alice.do(http.MethodGet, "/api/v1/generations/quota", nil).expect(http.StatusOK).json()["used"].(float64)
@@ -627,7 +633,8 @@ func TestGenerationStoresTokenCounts(t *testing.T) {
 }
 
 func TestGenerationInputIsCappedByLeavingOutOldQuestions(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxInputBytes = 3000 })
+	api := newTestAPI(t)
+	api.useSmallestPromptCap()
 	alice := api.createUser("alice_user", true)
 
 	questions := make([]map[string]any, 0, 20)
@@ -637,7 +644,7 @@ func TestGenerationInputIsCappedByLeavingOutOldQuestions(t *testing.T) {
 			rating = "up"
 		}
 		q := draftQuestion(fmt.Sprintf("Generated question %d?", i), 0, rating)
-		q["explanation"] = strings.Repeat("Because. ", 20)
+		q["explanation"] = strings.Repeat("Because. ", 340)
 		questions = append(questions, q)
 	}
 
@@ -659,14 +666,16 @@ func TestGenerationInputIsCappedByLeavingOutOldQuestions(t *testing.T) {
 }
 
 func TestGenerationInputOverTheCapIsRefused(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxInputBytes = 3000 })
+	api := newTestAPI(t)
+	api.useSmallestPromptCap()
 	alice := api.createUser("alice_user", true)
 
-	current := map[string]any{"question": "Weak?", "options": []string{"x", "y"}, "correct_answers": []int{0}, "explanation": strings.Repeat("long ", 700)}
-	alice.do(http.MethodPost, "/api/v1/generations", regenerateGeneration(studyNotes, current)).
-		expectError(http.StatusBadRequest, "GENERATION_INPUT_TOO_LARGE")
-	alice.do(http.MethodPost, "/api/v1/generations", newGeneration(strings.Repeat("notes ", 600), 1)).
-		expectError(http.StatusBadRequest, "GENERATION_INPUT_TOO_LARGE")
+	current := map[string]any{"question": "Weak?", "options": []string{"x", "y"}, "correct_answers": []int{0}, "explanation": strings.Repeat("long ", 11000)}
+	res := alice.do(http.MethodPost, "/api/v1/generations", regenerateGeneration(studyNotes, current))
+	res.expectError(http.StatusBadRequest, "GENERATION_INPUT_TOO_LARGE")
+	if !strings.Contains(res.json()["error"].(string), "the limit is 51 KB") {
+		t.Errorf("the cap is the Study Notes limit plus 50 KB: %s", res.Body)
+	}
 
 	if api.generator().calls() != 0 {
 		t.Errorf("refused requests must not reach the generator")

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -26,7 +27,6 @@ const (
 // OpenAI generates questions with the Chat Completions API and structured output.
 type OpenAI struct {
 	apiKey  string
-	model   string
 	baseURL string
 	client  *http.Client
 }
@@ -37,8 +37,8 @@ func WithBaseURL(url string) OpenAIOption {
 	return func(o *OpenAI) { o.baseURL = strings.TrimRight(url, "/") }
 }
 
-func NewOpenAI(apiKey, model string, opts ...OpenAIOption) *OpenAI {
-	o := &OpenAI{apiKey: apiKey, model: model, baseURL: defaultOpenAIBaseURL, client: &http.Client{}}
+func NewOpenAI(apiKey string, opts ...OpenAIOption) *OpenAI {
+	o := &OpenAI{apiKey: apiKey, baseURL: defaultOpenAIBaseURL, client: &http.Client{}}
 	for _, opt := range opts {
 		opt(o)
 	}
@@ -65,9 +65,28 @@ type chatResponse struct {
 	} `json:"usage"`
 }
 
-func (o *OpenAI) Generate(ctx context.Context, in Input) (*Result, error) {
+// CheckModel looks the model up, which costs nothing and fails for a model the key can't use.
+func (o *OpenAI) CheckModel(ctx context.Context, model string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o.baseURL+"/models/"+url.PathEscape(model), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+o.apiKey)
+	res, err := o.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("openai request failed: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode == http.StatusOK {
+		return nil
+	}
+	detail, _ := io.ReadAll(io.LimitReader(res.Body, maxErrorBodyBytes))
+	return errors.New(cmp.Or(errorMessage(string(detail)), fmt.Sprintf("status %d", res.StatusCode)))
+}
+
+func (o *OpenAI) Generate(ctx context.Context, model string, in Input) (*Result, error) {
 	body, err := json.Marshal(map[string]any{
-		"model": o.model,
+		"model": model,
 		"messages": []chatMessage{
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userMessage(in)},
@@ -125,5 +144,5 @@ func (o *OpenAI) Generate(ctx context.Context, in Input) (*Result, error) {
 	if err != nil {
 		return nil, afterReply(err)
 	}
-	return &Result{Questions: questions, Model: cmp.Or(chat.Model, o.model), Usage: usage}, nil
+	return &Result{Questions: questions, Model: cmp.Or(chat.Model, model), Usage: usage}, nil
 }

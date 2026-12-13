@@ -36,7 +36,7 @@ All other endpoints require a valid JWT token:
 - All attempt endpoints (`/attempts/*`)
 - All generation endpoints (`/generations/*`)
 - Answer validation (`POST /answers`)
-- Admin only: `GET /users`, `PATCH /users/{id}`
+- Admin only: `GET /users`, `PATCH /users/{id}`, `/invites`, `GET`/`PATCH /settings`
 
 ## Endpoints
 
@@ -69,6 +69,8 @@ All other endpoints require a valid JWT token:
 | `POST` | `/invites` | Create an Invite: `{"plan": "premium"}` (`free` when omitted) |
 | `GET` | `/invites` | List pending Invites, newest first |
 | `POST` | `/invites/{id}/revocation` | Revoke a pending Invite |
+| `GET` | `/settings` | Read the Server settings |
+| `PATCH` | `/settings` | Change some Server settings |
 
 Non-admins get `403` with code `ADMIN_REQUIRED`.
 
@@ -221,7 +223,7 @@ curl http://localhost:8080/api/v1/registration
 {"mode": "invite"}
 ```
 
-Public. `REGISTRATION_MODE` decides it: `invite` (the default) needs an Invite code, `open` lets anyone sign up, `closed` refuses all signups. The app uses it to show the Invite field or hide the register link.
+Public. The registration mode [Server setting](#server-settings-admin) decides it: `invite` (the default) needs an Invite code, `open` lets anyone sign up, `closed` refuses all signups. The app uses it to show the Invite field or hide the register link.
 
 ### Register User
 
@@ -313,7 +315,7 @@ curl http://localhost:8080/api/v1/users/me \
   -H "Authorization: Bearer <token>"
 ```
 
-The response includes `plan`, `free` or `premium`, which is always `premium` for admins. When the user is Premium and generation is enabled, it also includes `generation_provider` (also in the `user` of the `POST /sessions` response), the Provider's display name (`OpenAI` or `Anthropic`), so the app can say where Study Notes are sent.
+The response includes `plan`, `free` or `premium`, which is always `premium` for admins. When the user is Premium and generation is available (`GENERATION_API_KEY` is set), it also includes `generation_provider`, the Provider's display name (`OpenAI` or `Anthropic`), so the app can say where Study Notes are sent. It always includes `max_generation_questions` and `max_study_notes_kb`, the current [Server settings](#server-settings-admin), so the app can show the limits; the server enforces them itself. The `user` in the `POST /sessions` and `POST /users` responses carries the same fields.
 
 ### List Users (Admin)
 ```bash
@@ -353,10 +355,48 @@ curl -X POST http://localhost:8080/api/v1/invites \
 {"id": 4, "code": "K7MQ-4XRT-9WHN", "plan": "premium", "created_at": "...", "expires_at": "..."}
 ```
 
-- An Invite is a 12-character code without look-alike characters, shown as `XXXX-XXXX-XXXX`. It works once and expires after `INVITE_EXPIRY` (48 hours by default). The app's signup link is `/register?invite=CODE`.
+- An Invite is a 12-character code without look-alike characters, shown as `XXXX-XXXX-XXXX`. It works once and expires after the Invite expiry [Server setting](#server-settings-admin) in force when it was created (48 hours by default). The app's signup link is `/register?invite=CODE`.
 - `GET /invites` lists pending Invites (not used, expired or revoked) in the same shape.
 - `POST /invites/{id}/revocation` revokes a pending Invite: `204`, or `INVITE_NOT_FOUND` (404) when there is no pending Invite with that ID.
 - Used, expired and revoked Invites are kept with who created them and which account used them. Deleting that account clears the link to it.
+
+### Server Settings (Admin)
+```bash
+curl http://localhost:8080/api/v1/settings \
+  -H "Authorization: Bearer <admin-token>"
+
+curl -X PATCH http://localhost:8080/api/v1/settings \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <admin-token>" \
+  -d '{"daily_question_quota": 50, "registration_mode": "open"}'
+```
+
+**Response (both):**
+```json
+{
+  "provider": "Anthropic",
+  "model": "claude-opus-5-5",
+  "daily_question_quota": 100,
+  "max_generation_questions": 30,
+  "max_study_notes_kb": 100,
+  "registration_mode": "invite",
+  "invite_expiry_hours": 48
+}
+```
+
+| Field | Default | Allowed |
+|-------|---------|---------|
+| `model` | The Provider's default | Any model the Provider accepts for the key; an empty string means the default |
+| `daily_question_quota` | `100` | 0 to 10000; 0 lets only admins generate |
+| `max_generation_questions` | `30` | 1 to 100 |
+| `max_study_notes_kb` | `100` | 1 to 500; the whole prompt is capped at this plus 50 KB |
+| `registration_mode` | `invite` | `invite`, `open` or `closed` |
+| `invite_expiry_hours` | `48` | 1 to 720; existing Invites keep their expiry |
+
+- `provider` is read-only: the Operator sets it with `GENERATION_PROVIDER`.
+- `PATCH` takes any subset of the fields. Every field is checked before anything is saved, so one invalid field changes nothing: `INVALID_SETTING` (400) names the field and its range.
+- A new `model` is first looked up at the Provider with the configured key. If the Provider refuses it, nothing is saved and `INVALID_MODEL` (400) carries the Provider's message. Without `GENERATION_API_KEY` a new model can't be checked and is refused the same way.
+- Changes apply from the next request. Running Generations finish with the settings they started with.
 
 ### Logout
 ```bash
@@ -565,7 +605,7 @@ Attempt results (`PATCH /attempts/{id}`, `GET /attempts/{id}`) include each answ
 
 ### Generate a Quiz from Study Notes
 
-Requires `GENERATION_ENABLED=true` and the Premium Plan (admins, or users an admin set to Premium with `PATCH /users/{id}`). Study Notes are sent to the Provider set by `GENERATION_PROVIDER` (OpenAI or Anthropic). Skilloper doesn't store them: every Generation carries them in `study_notes`, and the server holds them only in memory while the Provider call runs.
+Requires `GENERATION_API_KEY` to be set on the server and the Premium Plan (admins, or users an admin set to Premium with `PATCH /users/{id}`). Study Notes are sent to the Provider set by `GENERATION_PROVIDER` (OpenAI or Anthropic). Skilloper doesn't store them: every Generation carries them in `study_notes`, and the server holds them only in memory while the Provider call runs.
 
 ```bash
 # New quiz
@@ -618,17 +658,17 @@ Resume the latest unsaved new-quiz Draft with `GET /generations?kind=new&status=
 
 | Code | Status | When |
 |------|--------|------|
-| `GENERATION_DISABLED` | 503 | Generation is turned off on the server |
+| `GENERATION_DISABLED` | 503 | No Provider API key is set on the server |
 | `PREMIUM_REQUIRED` | 403 | User is on the Free Plan |
 | `GENERATION_ALREADY_PENDING` | 409 | User already has a Generation running |
 | `STUDY_NOTES_REQUIRED` | 400 | Empty Study Notes |
-| `STUDY_NOTES_TOO_LARGE` | 400 | Study Notes over `GENERATION_MAX_NOTES_BYTES` (after removing images) |
-| `GENERATION_INPUT_TOO_LARGE` | 400 | Study Notes, focus, generation instructions and the question being replaced are over `GENERATION_MAX_INPUT_BYTES` on their own. Otherwise parts are left out to fit, lowest priority first: liked questions from other quizzes, then what the user usually dislikes, then the quiz's other questions (oldest first), its thumbs-down questions, its thumbs-up questions |
+| `STUDY_NOTES_TOO_LARGE` | 400 | Study Notes over the Max Study Notes size Server setting (after removing images) |
+| `GENERATION_INPUT_TOO_LARGE` | 400 | Study Notes, focus, generation instructions and the question being replaced are over the Max Study Notes size plus 50 KB on their own. Otherwise parts are left out to fit, lowest priority first: liked questions from other quizzes, then what the user usually dislikes, then the quiz's other questions (oldest first), its thumbs-down questions, its thumbs-up questions |
 | `INVALID_GENERATION_KIND` | 400 | `kind` missing or not `new`, `more` or `regenerate` |
 | `INVALID_QUESTION`, `TOO_MANY_ALTERNATIVE_QUESTIONS`, `TOO_MANY_EXTRA_WRONG_ANSWERS`, `OPTION_WORDINGS_LENGTH` | 400 | The `question` to regenerate or one of `questions` is over the [question limits](quiz-schema.md#limits) |
 | `TOO_MANY_QUESTIONS` | 400 | `questions` holds more than the per-quiz limit |
-| `INVALID_QUESTION_COUNT` | 400 | `question_count` not between 1 and `GENERATION_MAX_QUESTIONS` |
-| `GENERATION_QUOTA_EXCEEDED` | 429 | Requested questions exceed what's left of the daily quota (sum over counted Generations in the last 24 hours; admins unlimited) |
+| `INVALID_QUESTION_COUNT` | 400 | `question_count` not between 1 and the Max questions per Generation Server setting |
+| `GENERATION_QUOTA_EXCEEDED` | 429 | Requested questions exceed what's left of the Quota Server setting (sum over counted Generations in the last 24 hours; admins unlimited) |
 
 Generations interrupted by a server restart are marked failed at startup. Generations older than 7 days are deleted.
 
@@ -1053,7 +1093,9 @@ The API returns structured error responses:
 | `INVALID_PLAN` | `plan` is not `free` or `premium` |
 | `PREMIUM_REQUIRED` | The feature needs the Premium Plan |
 | `INVALID_INVITE` | The invite code is missing, wrong, used, expired or revoked |
-| `REGISTRATION_CLOSED` | Signup is closed (`REGISTRATION_MODE=closed`) |
+| `REGISTRATION_CLOSED` | Signup is closed (registration mode `closed` in Server settings) |
+| `INVALID_SETTING` | A Server setting is outside its range |
+| `INVALID_MODEL` | The Provider refused the model, or there is no key to check it with |
 | `INVITE_NOT_FOUND` | No pending Invite with that ID |
 | `INVALID_RATING` | Rating is not `up` or `down`, or a reason code is unknown |
 | `GENERATION_NOT_FOUND` | Generation doesn't exist or isn't yours |

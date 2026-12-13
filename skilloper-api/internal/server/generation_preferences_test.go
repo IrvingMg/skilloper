@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
@@ -39,7 +38,7 @@ func TestGenerationPreferencesNeedGeneration(t *testing.T) {
 	plain.do(http.MethodPut, preferencesPath, map[string]any{"instructions": "x", "learn_from_ratings": true}).expectError(http.StatusForbidden, "PREMIUM_REQUIRED")
 	plain.do(http.MethodDelete, "/api/v1/users/me/feedback-log", nil).expectError(http.StatusForbidden, "PREMIUM_REQUIRED")
 
-	disabled := newTestAPI(t, func(c *config.Config) { c.Generation.Enabled = false })
+	disabled := newTestAPI(t, withoutAPIKey)
 	disabled.admin().do(http.MethodGet, preferencesPath, nil).expectError(http.StatusServiceUnavailable, "GENERATION_DISABLED")
 }
 
@@ -246,15 +245,16 @@ func rateOtherQuiz(t *testing.T, c *client, liked int, explanation string) {
 }
 
 func TestGenerationInputCapDropsLearnedSectionsFirst(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxInputBytes = 3000 })
+	api := newTestAPI(t)
+	api.useSmallestPromptCap()
 	alice := api.createUser("alice_user", true)
-	rateOtherQuiz(t, alice, 2, strings.Repeat("Because. ", 20))
+	rateOtherQuiz(t, alice, 2, strings.Repeat("Because. ", 340))
 
 	questions := make([]map[string]any, 0, 22)
 	questions = append(questions, draftQuestion("Liked here?", 0, "up"), draftQuestion("Disliked here?", 0, "down"))
 	for i := range 20 {
 		q := draftQuestion(fmt.Sprintf("Existing %d?", i), 0, "")
-		q["explanation"] = strings.Repeat("Because. ", 20)
+		q["explanation"] = strings.Repeat("Because. ", 340)
 		questions = append(questions, q)
 	}
 	waitForGeneration(t, alice, startGeneration(t, alice, moreGeneration(studyNotes, 1, questions...)))
@@ -271,9 +271,10 @@ func TestGenerationInputCapDropsLearnedSectionsFirst(t *testing.T) {
 }
 
 func TestGenerationInputCapKeepsUsualDislikesBeforeLikedElsewhere(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxInputBytes = 3000 })
+	api := newTestAPI(t)
+	api.useSmallestPromptCap()
 	alice := api.createUser("alice_user", true)
-	rateOtherQuiz(t, alice, 3, strings.Repeat("Long reason. ", 115))
+	rateOtherQuiz(t, alice, 3, strings.Repeat("Long reason. ", 2100))
 
 	waitForGeneration(t, alice, startGeneration(t, alice, newGeneration(studyNotes, 1)))
 	in := api.generator().lastInput()
@@ -286,11 +287,14 @@ func TestGenerationInputCapKeepsUsualDislikesBeforeLikedElsewhere(t *testing.T) 
 }
 
 func TestGenerationRefusalCountsInstructions(t *testing.T) {
-	api := newTestAPI(t, func(c *config.Config) { c.Generation.MaxInputBytes = 3000 })
+	api := newTestAPI(t)
+	api.useSmallestPromptCap()
 	alice := api.createUser("alice_user", true)
-	alice.do(http.MethodPut, preferencesPath, map[string]any{"instructions": strings.Repeat("é", 1000), "learn_from_ratings": true}).expect(http.StatusOK)
+	current := map[string]any{"question": "Weak?", "options": []string{"x", "y"}, "correct_answers": []int{0}, "explanation": strings.Repeat("long ", 10200)}
+	waitForGeneration(t, alice, startGeneration(t, alice, regenerateGeneration(studyNotes, current)))
 
-	res := alice.do(http.MethodPost, "/api/v1/generations", newGeneration(strings.Repeat("notes ", 150), 1))
+	alice.do(http.MethodPut, preferencesPath, map[string]any{"instructions": strings.Repeat("é", 1000), "learn_from_ratings": true}).expect(http.StatusOK)
+	res := alice.do(http.MethodPost, "/api/v1/generations", regenerateGeneration(studyNotes, current))
 	res.expectError(http.StatusBadRequest, "GENERATION_INPUT_TOO_LARGE")
 	if !strings.Contains(string(res.Body), "instructions") {
 		t.Errorf("the refusal should name the instructions: %s", string(res.Body))

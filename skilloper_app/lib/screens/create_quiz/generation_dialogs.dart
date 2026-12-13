@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +12,7 @@ import '../../utils/date_formatter.dart';
 import '../../utils/snackbar_helper.dart';
 import '../../widgets/slider_number_field.dart';
 import 'generation_quota_text.dart';
+import 'study_notes_step.dart' show maxGenerationQuestions;
 
 class GenerateMoreRequest {
   final int count;
@@ -24,7 +26,7 @@ Future<GenerateMoreRequest?> showGenerateMoreDialog(
   BuildContext context, {
   GenerationQuota? quota,
 }) {
-  var count = 5;
+  var count = min(5, maxGenerationQuestions);
   final focus = TextEditingController();
   return showDialog<GenerateMoreRequest>(
     context: context,
@@ -45,7 +47,7 @@ Future<GenerateMoreRequest?> showGenerateMoreDialog(
             SliderNumberField(
               value: count,
               min: 1,
-              max: GenerationLimits.maxQuestions,
+              max: maxGenerationQuestions,
               onChanged: (v) => setState(() => count = v),
             ),
             GenerationQuotaText(quota: quota, requested: count),

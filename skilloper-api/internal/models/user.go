@@ -46,8 +46,11 @@ type UserResponse struct {
 	IsAdmin  bool   `json:"is_admin"`
 	Plan     string `json:"plan"`
 	// GenerationProvider names the Provider in GET /users/me and at login, so the app can say where Study Notes go.
-	GenerationProvider string    `json:"generation_provider,omitempty"`
-	CreatedAt          time.Time `json:"created_at"`
+	GenerationProvider string `json:"generation_provider,omitempty"`
+	// MaxGenerationQuestions and MaxStudyNotesKB are the current Server settings, sent with the Provider.
+	MaxGenerationQuestions int       `json:"max_generation_questions,omitempty"`
+	MaxStudyNotesKB        int       `json:"max_study_notes_kb,omitempty"`
+	CreatedAt              time.Time `json:"created_at"`
 }
 
 const (

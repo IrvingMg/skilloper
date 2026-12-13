@@ -49,8 +49,6 @@ func testConfig(dbPath string) *config.Config {
 		AdminUsername:      testAdminUsername,
 		AdminPassword:      testPassword,
 		StaticMode:         config.StaticModeNone,
-		RegistrationMode:   config.RegistrationInvite,
-		InviteExpiry:       48 * time.Hour,
 		AllowedOrigins:     []string{"http://localhost:3001"},
 		AllowedMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE"},
 		AllowedHeaders:     []string{"Content-Type", "Authorization"},
@@ -61,12 +59,8 @@ func testConfig(dbPath string) *config.Config {
 		},
 		LoginMaxFailures: 5,
 		Generation: config.GenerationConfig{
-			Enabled:            true,
-			Provider:           config.ProviderOpenAI,
-			DailyQuestionQuota: 100,
-			MaxNotesBytes:      100 * 1024,
-			MaxInputBytes:      150 * 1024,
-			MaxQuestions:       30,
+			Provider: config.ProviderOpenAI,
+			APIKey:   "test-key",
 		},
 	}
 }

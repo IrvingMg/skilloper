@@ -9,6 +9,8 @@ void main() {
     'username': 'alice_user',
     'is_admin': false,
     'created_at': '2026-12-10T10:00:00Z',
+    'max_generation_questions': 30,
+    'max_study_notes_kb': 100,
     'plan': ?plan,
   };
 

@@ -23,12 +23,10 @@ class QuizLimits {
   static const int maxRatingNoteLength = 500;
 }
 
-// Quiz generation limits (server defaults; the server has the final say)
+// Quiz generation limits; the size and question limits are Server settings, read from the current user
 class GenerationLimits {
   GenerationLimits._();
 
-  static const int maxNotesBytes = 100 * 1024;
-  static const int maxQuestions = 30;
   static const int defaultQuestions = 10;
   static const int maxFocusLength = 500;
   static const int maxInstructionsLength = 1000;

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/irvingmg/skilloper/skilloper-api/internal/config"
 	"github.com/irvingmg/skilloper/skilloper-api/internal/models"
 )
 
@@ -22,13 +21,10 @@ func signup(c *client, username, inviteCode string) *response {
 	return c.do(http.MethodPost, "/api/v1/users", body)
 }
 
-func withRegistrationMode(mode string) func(*config.Config) {
-	return func(c *config.Config) { c.RegistrationMode = mode }
-}
-
 func TestRegistrationModeIsPublic(t *testing.T) {
-	for _, mode := range []string{config.RegistrationInvite, config.RegistrationOpen, config.RegistrationClosed} {
-		api := newTestAPI(t, withRegistrationMode(mode))
+	api := newTestAPI(t)
+	for _, mode := range []string{"invite", "open", "closed"} {
+		api.changeSettings(map[string]any{"registration_mode": mode})
 		got := (&client{api: api}).do(http.MethodGet, "/api/v1/registration", nil).expect(http.StatusOK).json()
 		if got["mode"] != mode {
 			t.Errorf("expected mode %s, got %v", mode, got)
@@ -37,12 +33,14 @@ func TestRegistrationModeIsPublic(t *testing.T) {
 }
 
 func TestClosedRegistrationRefusesSignup(t *testing.T) {
-	api := newTestAPI(t, withRegistrationMode(config.RegistrationClosed))
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"registration_mode": "closed"})
 	signup(&client{api: api}, "new_user", "").expectError(http.StatusForbidden, "REGISTRATION_CLOSED")
 }
 
 func TestOpenRegistrationCreatesFreeAccounts(t *testing.T) {
-	api := newTestAPI(t, withRegistrationMode(config.RegistrationOpen))
+	api := newTestAPI(t)
+	api.changeSettings(map[string]any{"registration_mode": "open"})
 	res := signup(&client{api: api}, "new_user", "WHATEVER").expect(http.StatusCreated).json()
 	if res["user"].(map[string]any)["plan"] != "free" {
 		t.Errorf("open signup makes Free accounts: %v", res)

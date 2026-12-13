@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,7 +20,6 @@ const (
 // Anthropic generates questions with the Claude Messages API and structured output.
 type Anthropic struct {
 	client anthropic.Client
-	model  string
 }
 
 type AnthropicOption func(*[]option.RequestOption)
@@ -29,17 +29,27 @@ func WithAnthropicBaseURL(url string) AnthropicOption {
 }
 
 // NewAnthropic takes nothing from ANTHROPIC_* environment variables: the key passed here is the only credential.
-func NewAnthropic(apiKey, model string, opts ...AnthropicOption) *Anthropic {
+func NewAnthropic(apiKey string, opts ...AnthropicOption) *Anthropic {
 	reqOpts := []option.RequestOption{option.WithoutEnvironmentDefaults(), option.WithAPIKey(apiKey)}
 	for _, opt := range opts {
 		opt(&reqOpts)
 	}
-	return &Anthropic{client: anthropic.NewClient(reqOpts...), model: model}
+	return &Anthropic{client: anthropic.NewClient(reqOpts...)}
 }
 
-func (a *Anthropic) Generate(ctx context.Context, in Input) (*Result, error) {
+// CheckModel looks the model up, which costs nothing and fails for a model the key can't use.
+func (a *Anthropic) CheckModel(ctx context.Context, model string) error {
+	_, err := a.client.Models.Get(ctx, model, anthropic.ModelGetParams{})
+	var apiErr *anthropic.Error
+	if errors.As(err, &apiErr) {
+		return errors.New(cmp.Or(errorMessage(apiErr.RawJSON()), fmt.Sprintf("status %d", apiErr.StatusCode)))
+	}
+	return err
+}
+
+func (a *Anthropic) Generate(ctx context.Context, model string, in Input) (*Result, error) {
 	stream := a.client.Beta.Messages.NewStreaming(ctx, anthropic.BetaMessageNewParams{
-		Model:     a.model,
+		Model:     model,
 		MaxTokens: int64(outputTokenLimit(in.Settings.QuestionCount, anthropicTokensPerQuestion, anthropicTokensMargin, anthropicMaxTokens)),
 		System:    []anthropic.BetaTextBlockParam{{Text: systemPrompt}},
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(userMessage(in)))},

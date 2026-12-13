@@ -10,7 +10,8 @@ import '../utils/date_formatter.dart';
 import '../utils/snackbar_helper.dart';
 import '../utils/web_clipboard.dart';
 import '../widgets/plan_selector.dart';
-import '../widgets/state_views.dart';
+import '../widgets/settings_page.dart';
+import '../widgets/settings_section.dart';
 
 /// Admin-only list of pending Invites and of users with a control for each user's Plan.
 class AdminUsersScreen extends StatefulWidget {
@@ -142,71 +143,41 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.surfaceWhite,
-      appBar: AppBar(title: const Text('Users')),
-      body: _buildBody(),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_isLoading) return const LoadingView();
-    if (_error != null) {
-      return ErrorStateView(
-        title: 'Could not load users',
-        subtitle: _error,
-        onRetry: _load,
-      );
-    }
-    return RefreshIndicator(
+    return SettingsPage(
+      title: 'Users & invites',
+      isLoading: _isLoading,
+      error: _error,
+      errorTitle: 'Could not load users',
+      onRetry: _load,
       onRefresh: _load,
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.pageSpacing),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SectionHeader(
-                    title: 'Pending invites',
-                    action: FilledButton.tonalIcon(
-                      onPressed: _creatingInvite ? null : _createInvite,
-                      icon: const Icon(Icons.add, size: AppIconSizes.md),
-                      label: const Text('New invite'),
+      children: [
+        SettingsSection(
+          title: 'Pending invites',
+          action: FilledButton.tonalIcon(
+            onPressed: _creatingInvite ? null : _createInvite,
+            icon: const Icon(Icons.add, size: AppIconSizes.md),
+            label: const Text('New invite'),
+          ),
+          children: _invites.isEmpty
+              ? [
+                  const ListTile(
+                    leading: Icon(
+                      Icons.mail_outline,
+                      color: AppColors.textTertiary,
+                    ),
+                    title: Text(
+                      'No pending invites',
+                      style: TextStyle(color: AppColors.textTertiary),
                     ),
                   ),
-                  _SectionCard(
-                    children: _invites.isEmpty
-                        ? [
-                            const ListTile(
-                              leading: Icon(
-                                Icons.mail_outline,
-                                color: AppColors.textTertiary,
-                              ),
-                              title: Text(
-                                'No pending invites',
-                                style: TextStyle(color: AppColors.textTertiary),
-                              ),
-                            ),
-                          ]
-                        : [
-                            for (final invite in _invites)
-                              _buildInviteTile(invite),
-                          ],
-                  ),
-                  const SizedBox(height: AppSpacing.pageSpacing),
-                  const _SectionHeader(title: 'Users'),
-                  _SectionCard(
-                    children: [for (final user in _users) _buildUserTile(user)],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+                ]
+              : [for (final invite in _invites) _buildInviteTile(invite)],
+        ),
+        SettingsSection(
+          title: 'Users',
+          children: [for (final user in _users) _buildUserTile(user)],
+        ),
+      ],
     );
   }
 
@@ -278,71 +249,6 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         onChanged: user.isAdmin || _updating.contains(user.id)
             ? null
             : (plan) => _setPlan(user, plan),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final Widget? action;
-
-  const _SectionHeader({required this.title, this.action});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpacing.xs,
-        bottom: AppSpacing.sm,
-      ),
-      child: SizedBox(
-        height: 40,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ?action,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Bordered group of tiles, styled like the Profile screen's settings list.
-class _SectionCard extends StatelessWidget {
-  final List<Widget> children;
-
-  const _SectionCard({required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.outline.withValues(alpha: 0.2)),
-      ),
-      child: Column(
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: 1,
-                color: AppColors.outline.withValues(alpha: 0.2),
-              ),
-            children[i],
-          ],
-        ],
       ),
     );
   }

@@ -102,9 +102,9 @@ Key optional variables:
 - `DATABASE_URL` - PostgreSQL connection URL (required when DB_DRIVER=postgres)
 - `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` - PostgreSQL connection pool settings
 - `REDIS_URL` - Keep rate limits in Redis (otherwise in memory; rate limiting is always on)
-- `REGISTRATION_MODE` - `invite` (default), `open` or `closed`
-- `GENERATION_ENABLED` - Enable quiz generation from Study Notes
-- `GENERATION_PROVIDER` - `anthropic` (default) or `openai`; `GENERATION_API_KEY` and optional `GENERATION_MODEL` apply to whichever is chosen
+- `GENERATION_PROVIDER` - `anthropic` (default) or `openai`; generation is available whenever `GENERATION_API_KEY` is set
+
+The model, Quota, Generation size limits, registration mode and Invite expiry are Server settings an Admin changes in the app (ADR 0006), not env vars.
 
 ## Documentation
 

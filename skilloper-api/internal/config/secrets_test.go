@@ -90,7 +90,6 @@ func TestSecretsReadFromFiles(t *testing.T) {
 	t.Setenv("REDIS_URL_FILE", writeSecret(t, "redis://:pw@redis:6379\n"))
 	t.Setenv("DB_DRIVER", "postgres")
 	t.Setenv("DATABASE_URL_FILE", writeSecret(t, "postgres://u:pw@db/skilloper\n"))
-	t.Setenv("GENERATION_ENABLED", "true")
 	t.Setenv("STATIC_MODE", StaticModeNone)
 	t.Setenv("ADMIN_USERNAME", "admin_user")
 

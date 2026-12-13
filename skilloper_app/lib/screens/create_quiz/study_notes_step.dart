@@ -26,10 +26,15 @@ String _withoutImages(String text) =>
 
 int _notesBytes(String text) => utf8.encode(_withoutImages(text)).length;
 
+int get _maxNotesBytes => AuthService().currentUser?.maxStudyNotesBytes ?? 0;
+
+/// The most questions one Generation may ask for, as the server last said.
+int get maxGenerationQuestions =>
+    AuthService().currentUser?.maxGenerationQuestions ?? 1;
+
 /// Whether [text] can be sent as Study Notes: not blank and within the size limit.
 bool studyNotesUsable(String text) =>
-    text.trim().isNotEmpty &&
-    _notesBytes(text) <= GenerationLimits.maxNotesBytes;
+    text.trim().isNotEmpty && _notesBytes(text) <= _maxNotesBytes;
 
 /// Study Notes input for generating a new quiz: paste or upload, size, count and focus.
 class StudyNotesStep extends StatefulWidget {
@@ -112,7 +117,7 @@ class _StudyNotesStepState extends State<StudyNotesStep> {
         SliderNumberField(
           value: widget.questionCount,
           min: 1,
-          max: GenerationLimits.maxQuestions,
+          max: maxGenerationQuestions,
           onChanged: widget.isGenerating ? null : widget.onQuestionCountChanged,
         ),
         GenerationQuotaText(quota: _quota, requested: widget.questionCount),
@@ -192,7 +197,7 @@ class _StudyNotesInputState extends State<StudyNotesInput> {
   void _refresh() => setState(() {});
 
   int get _bytes => _notesBytes(widget.controller.text);
-  bool get _tooLarge => _bytes > GenerationLimits.maxNotesBytes;
+  bool get _tooLarge => _bytes > _maxNotesBytes;
 
   Future<void> _upload() async {
     try {
@@ -221,7 +226,7 @@ class _StudyNotesInputState extends State<StudyNotesInput> {
   @override
   Widget build(BuildContext context) {
     final kb = (_bytes / 1024).toStringAsFixed(1);
-    const limitKb = GenerationLimits.maxNotesBytes ~/ 1024;
+    final limitKb = _maxNotesBytes ~/ 1024;
     final pages = (_bytes / GenerationLimits.bytesPerPage).ceil();
     final hasImages = _imagePatterns.any(
       (p) => p.hasMatch(widget.controller.text),

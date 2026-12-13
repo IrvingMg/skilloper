@@ -73,14 +73,22 @@ The schema is auto-migrated with GORM on startup. There are no migration scripts
 
 **The Admin vars only create the first Admin.** While no Admin exists, the server needs them and creates the Admin from them, storing only a hash of the password. It refuses to start if they are missing or invalid, or if `ADMIN_USERNAME` already belongs to a user. Once an Admin exists they are ignored: changing them changes nothing, and the server logs a warning naming the ones still set, without their values. Remove them from your config after the first start. To fix a forgotten password, see [Reset a password](#reset-a-password).
 
-### Signup
+### Server settings
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `REGISTRATION_MODE` | `invite` | `invite`: signup needs an Invite from an admin. `open`: anyone can sign up. `closed`: no signups |
-| `INVITE_EXPIRY` | `48h` | How long an Invite stays valid, as a duration (`48h`, `30m`) |
+The model, the Quota, the Generation size limits, the registration mode and how long Invites last are not env vars: an Admin changes them in the app under Profile → Server settings, and they apply from the next request without a restart (see [ADR 0006](../docs/adr/0006-server-settings-live-in-the-database.md)). A new server starts with these defaults:
 
-Before setting `REGISTRATION_MODE=open`, add a human check (for example Cloudflare Turnstile) to signup: rate limiting alone allows thousands of accounts a day from rotating IPs.
+| Setting | Default | Allowed |
+|---------|---------|---------|
+| Model | `claude-opus-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) | Any model the provider accepts for the key; checked on save |
+| Quota | 100 questions per user per 24 hours | 0 to 10,000; 0 lets only admins generate |
+| Max questions per Generation | 30 | 1 to 100 |
+| Max Study Notes size | 100 KB | 1 to 500 KB. Everything sent in one Generation is capped at this plus 50 KB; older existing questions are left out to stay under it |
+| Registration mode | `invite` | `invite` (signup needs an Invite), `open` or `closed` |
+| Invite expiry | 48 hours | 1 hour to 30 days; existing Invites keep theirs |
+
+`GENERATION_ENABLED`, `GENERATION_MODEL`, `GENERATION_DAILY_QUESTION_QUOTA`, `GENERATION_MAX_QUESTIONS`, `GENERATION_MAX_NOTES_BYTES`, `GENERATION_MAX_INPUT_BYTES`, `REGISTRATION_MODE` and `INVITE_EXPIRY` were removed: the server ignores them, logging a warning for each one still set. Each change to a Server setting is logged with the Admin, the old value and the new one.
+
+Before switching registration to open, add a human check (for example Cloudflare Turnstile) to signup: rate limiting alone allows thousands of accounts a day from rotating IPs.
 
 ### Rate Limiting
 
@@ -114,22 +122,16 @@ Before relying on these on a real host, find out what its proxy sends. With `LOG
 
 ### Quiz Generation
 
-Off by default. When on, Study Notes are sent to the chosen provider. The server refuses to start when `GENERATION_ENABLED=true` and the API key is empty or the provider is unknown, and whenever the old `OPENAI_API_KEY` / `OPENAI_MODEL` variables are still set. Generation is a Premium feature: admins set each user's Plan (see [Users (Admin)](../docs/api-endpoints.md#users-admin)) and are always Premium themselves.
+Available whenever `GENERATION_API_KEY` is set; without it the app offers no Generation. Study Notes are sent to the chosen provider. The server refuses to start when the key is set and the provider is unknown, and whenever the old `OPENAI_API_KEY` variable is still set. Generation is a Premium feature: admins set each user's Plan (see [Users (Admin)](../docs/api-endpoints.md#users-admin)) and are always Premium themselves. The model, Quota and size limits are [Server settings](#server-settings).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `GENERATION_ENABLED` | `false` | Turn on quiz generation from Study Notes |
 | `GENERATION_PROVIDER` | `anthropic` | `anthropic` or `openai` |
-| `GENERATION_API_KEY` | - | API key for the chosen provider. Or `GENERATION_API_KEY_FILE` |
-| `GENERATION_MODEL` | `claude-opus-5-5` (Anthropic), `gpt-4.1-mini` (OpenAI) | Model to use, see below |
-| `GENERATION_DAILY_QUESTION_QUOTA` | `100` | Questions per user per 24 hours (admins are unlimited) |
-| `GENERATION_MAX_NOTES_BYTES` | `102400` | Study Notes size limit for a new quiz (100 KB) |
-| `GENERATION_MAX_INPUT_BYTES` | `153600` | Size limit of everything sent to the provider in one Generation (150 KB): Study Notes, focus, the question being replaced and existing questions. Older existing questions are left out to stay under it |
-| `GENERATION_MAX_QUESTIONS` | `30` | Max questions per Generation |
+| `GENERATION_API_KEY` | - | API key for the chosen provider; setting it turns on generation. Or `GENERATION_API_KEY_FILE` |
 
 **Set a spending limit:** set a monthly spending limit on the provider account that owns `GENERATION_API_KEY`. It is the only cap on admins' Generations, and the backstop against a leaked key or a counting bug.
 
-**Choosing a model:** the model must support structured output (JSON schema), and Anthropic models must also support the `effort` setting. List the models your key can use, then set `GENERATION_MODEL` to an `id` from the list.
+**Choosing a model:** the model must support structured output (JSON schema), and Anthropic models must also support the `effort` setting. List the models your key can use, then enter an `id` from the list as the model in Server settings.
 
 Anthropic, with only the models that qualify:
 ```bash
@@ -215,7 +217,7 @@ It only releases from a clean `main` that matches `origin/main`. The notes group
    | `DB_MAX_OPEN_CONNS` / `DB_MAX_IDLE_CONNS` | `5` / `2` |
    | `JWT_SECRET` | `openssl rand -base64 48` |
    | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | The first Admin |
-   | `GENERATION_ENABLED` / `GENERATION_API_KEY` | `true` and the provider key, to turn on generation |
+   | `GENERATION_API_KEY` | The provider key, to turn on generation |
 
    The image already sets `APP_ENV=production`, and Render sets `PORT`. `ALLOWED_ORIGINS` isn't needed because the app and the API share one origin.
 4. **Deploy hook:** in the Render service settings, copy the Deploy Hook URL. Store it in GitHub under Settings → Secrets and variables → Actions as `RENDER_DEPLOY_HOOK_URL`.

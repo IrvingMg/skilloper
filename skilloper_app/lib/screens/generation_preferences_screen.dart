@@ -6,7 +6,8 @@ import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/date_formatter.dart';
 import '../utils/snackbar_helper.dart';
-import '../widgets/state_views.dart';
+import '../widgets/settings_page.dart';
+import '../widgets/settings_section.dart';
 
 /// The user's own instructions for every Generation and whether their Ratings shape it.
 class GenerationPreferencesScreen extends StatefulWidget {
@@ -123,110 +124,94 @@ class _GenerationPreferencesScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.surfaceWhite,
-      appBar: AppBar(title: const Text('Generation preferences')),
-      body: _buildBody(),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_isLoading) return const LoadingView();
-    if (_error != null) {
-      return ErrorStateView(
-        title: 'Could not load generation preferences',
-        subtitle: _error,
-        onRetry: _load,
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.pageSpacing),
+    return SettingsPage(
+      title: 'Generation preferences',
+      isLoading: _isLoading,
+      error: _error,
+      errorTitle: 'Could not load generation preferences',
+      onRetry: _load,
+      changed: _changed,
+      canSave: !_isSaving && !_tooLong,
+      onSave: _save,
       children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: _instructions,
-                  minLines: 3,
-                  maxLines: 8,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: 'Instructions for every generation',
-                    hintText:
-                        'For example: prefer scenario questions, keep explanations short',
-                    border: const OutlineInputBorder(),
-                    alignLabelWithHint: true,
-                    counterText:
-                        '$_instructionsLength/${GenerationLimits.maxInstructionsLength}',
-                    errorText: _tooLong ? 'Too long' : null,
-                  ),
+        SettingsSection(
+          title: 'Instructions',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: TextField(
+                controller: _instructions,
+                minLines: 3,
+                maxLines: 8,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Instructions for every generation',
+                  hintText:
+                      'For example: prefer scenario questions, keep explanations short',
+                  border: const OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                  counterText:
+                      '$_instructionsLength/${GenerationLimits.maxInstructionsLength}',
+                  errorText: _tooLong ? 'Too long' : null,
                 ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Learn from my ratings'),
-                  subtitle: const Text(
-                    'Ratings from your other quizzes shape new questions',
-                  ),
-                  value: _learnFromRatings,
-                  onChanged: (on) => setState(() => _learnFromRatings = on),
-                ),
-                if (_learnFromRatings) ...[
-                  const SizedBox(height: 8),
-                  const Text(
-                    'What your ratings add to the prompt',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: AppRadius.mdAll,
-                      border: Border.all(color: AppColors.outline),
-                    ),
-                    child: SelectableText(
-                      _saved.preview.isEmpty
-                          ? 'Nothing yet. Rate questions to teach the generator what you like.'
-                          : _saved.preview,
-                      style: TextStyle(
-                        fontFamily: _saved.preview.isEmpty ? null : 'monospace',
-                        fontSize: 12,
-                        color: _saved.preview.isEmpty
-                            ? AppColors.textSecondary
-                            : AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 8,
-                  runSpacing: 8,
+              ),
+            ),
+          ],
+        ),
+        SettingsSection(
+          title: 'Learn from ratings',
+          action: TextButton.icon(
+            onPressed: _clearLearned,
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Clear learned feedback'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+          ),
+          children: [
+            SwitchListTile(
+              title: const Text('Learn from my ratings'),
+              subtitle: const Text(
+                'Ratings from your other quizzes shape new questions',
+              ),
+              value: _learnFromRatings,
+              onChanged: (on) => setState(() => _learnFromRatings = on),
+            ),
+            if (_learnFromRatings)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextButton.icon(
-                      onPressed: _clearLearned,
-                      icon: const Icon(Icons.restart_alt),
-                      label: const Text('Clear learned feedback'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                      ),
+                    const Text(
+                      'What your ratings add to the prompt',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    ElevatedButton(
-                      onPressed: _isSaving || !_changed || _tooLong
-                          ? null
-                          : _save,
-                      child: const Text('Save'),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceWhite,
+                        borderRadius: AppRadius.mdAll,
+                        border: Border.all(color: AppColors.outline),
+                      ),
+                      child: SelectableText(
+                        _saved.preview.isEmpty
+                            ? 'Nothing yet. Rate questions to teach the generator what you like.'
+                            : _saved.preview,
+                        style: TextStyle(
+                          fontFamily: _saved.preview.isEmpty
+                              ? null
+                              : 'monospace',
+                          fontSize: 12,
+                          color: _saved.preview.isEmpty
+                              ? AppColors.textSecondary
+                              : AppColors.textPrimary,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
+              ),
+          ],
         ),
       ],
     );

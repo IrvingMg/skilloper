@@ -16,6 +16,10 @@ class User {
   final bool isAdmin;
   final Plan plan;
   final String? generationProvider;
+
+  /// The current Server settings; they only guide the app, the server enforces them.
+  final int maxGenerationQuestions;
+  final int maxStudyNotesKb;
   final DateTime createdAt;
 
   const User({
@@ -23,6 +27,8 @@ class User {
     required this.username,
     required this.isAdmin,
     required this.createdAt,
+    required this.maxGenerationQuestions,
+    required this.maxStudyNotesKb,
     this.plan = Plan.free,
     this.generationProvider,
   });
@@ -34,11 +40,15 @@ class User {
       isAdmin: json['is_admin'] as bool? ?? false,
       plan: Plan.fromJson(json['plan']),
       generationProvider: json['generation_provider'] as String?,
+      maxGenerationQuestions: json['max_generation_questions'] as int,
+      maxStudyNotesKb: json['max_study_notes_kb'] as int,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }
 
   bool get isPremium => plan == Plan.premium;
+
+  int get maxStudyNotesBytes => maxStudyNotesKb * 1024;
 
   /// The server names a Provider only to Premium users while generation is on.
   bool get generationAvailable => generationProvider != null;
