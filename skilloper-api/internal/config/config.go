@@ -450,20 +450,12 @@ func (g GenerationConfig) Available() bool {
 	return g.APIKey != ""
 }
 
-// ProviderName is the Provider's display name, or empty when no API key is set.
+// ProviderName is the Provider's display name, whether or not a key is set.
 func (g GenerationConfig) ProviderName() string {
-	if !g.Available() {
-		return ""
-	}
 	return providerNames[g.Provider]
 }
 
 // DefaultModel is the Provider's model used until an Admin sets another in Server settings.
 func (g GenerationConfig) DefaultModel() string {
 	return defaultGenerationModels[g.Provider]
-}
-
-// ProviderDisplayName is the Provider's display name, whether or not a key is set.
-func (g GenerationConfig) ProviderDisplayName() string {
-	return providerNames[g.Provider]
 }

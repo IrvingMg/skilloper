@@ -185,14 +185,28 @@ class _ServerSettingsScreenState extends State<ServerSettingsScreen> {
                       ),
                     ),
                   ),
+                  if (!_saved!.generationAvailable)
+                    const ListTile(
+                      leading: Icon(
+                        Icons.info_outline,
+                        color: AppColors.textSecondary,
+                      ),
+                      title: Text('Generation is off'),
+                      subtitle: Text(
+                        'No Provider API key is set on the server. The operator turns generation on by setting GENERATION_API_KEY.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
                   _field(
                     TextField(
                       controller: _model,
+                      enabled: _saved!.generationAvailable,
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: 'Model',
-                        helperText:
-                            'Any ${_saved!.provider} model your key can use; checked when you save',
+                        helperText: _saved!.generationAvailable
+                            ? 'Any ${_saved!.provider} model your key can use; checked with ${_saved!.provider} when you save'
+                            : 'Can be changed once an API key is set',
                         border: const OutlineInputBorder(),
                       ),
                     ),

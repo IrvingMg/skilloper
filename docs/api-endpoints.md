@@ -380,7 +380,8 @@ curl -X PATCH http://localhost:8080/api/v1/settings \
   "max_generation_questions": 30,
   "max_study_notes_kb": 100,
   "registration_mode": "invite",
-  "invite_expiry_hours": 48
+  "invite_expiry_hours": 48,
+  "generation_available": true
 }
 ```
 
@@ -393,9 +394,9 @@ curl -X PATCH http://localhost:8080/api/v1/settings \
 | `registration_mode` | `invite` | `invite`, `open` or `closed` |
 | `invite_expiry_hours` | `48` | 1 to 720; existing Invites keep their expiry |
 
-- `provider` is read-only: the Operator sets it with `GENERATION_PROVIDER`.
+- `provider` and `generation_available` are read-only: the Operator sets the Provider with `GENERATION_PROVIDER`, and Generation is available while `GENERATION_API_KEY` is set.
 - `PATCH` takes any subset of the fields. Every field is checked before anything is saved, so one invalid field changes nothing: `INVALID_SETTING` (400) names the field and its range.
-- A new `model` is first looked up at the Provider with the configured key. If the Provider refuses it, nothing is saved and `INVALID_MODEL` (400) carries the Provider's message. Without `GENERATION_API_KEY` a new model can't be checked and is refused the same way.
+- A new `model` is first looked up at the Provider with the configured key, then sent a one-line request with the settings a Generation uses (structured output, and for Anthropic the effort level) and an output cap of 16 tokens; a reply cut off at the cap counts as accepted. If the Provider refuses either, nothing is saved and `INVALID_MODEL` (400) carries the Provider's message. Without `GENERATION_API_KEY` a new model can't be checked and is refused the same way.
 - Changes apply from the next request. Running Generations finish with the settings they started with.
 
 ### Logout

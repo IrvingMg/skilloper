@@ -43,7 +43,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		h.errH.Handle(c, err, "register_user")
 		return
 	}
-	h.describeGeneration(&user.User)
+	h.settings.DescribeGeneration(&user.User)
 
 	c.JSON(http.StatusCreated, user)
 }
@@ -66,7 +66,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		h.errH.Handle(c, err, "login_user")
 		return
 	}
-	h.describeGeneration(&response.User)
+	h.settings.DescribeGeneration(&response.User)
 
 	c.JSON(http.StatusCreated, response)
 }
@@ -138,19 +138,9 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		h.errH.Handle(c, err, "get_current_user")
 		return
 	}
-	h.describeGeneration(user)
+	h.settings.DescribeGeneration(user)
 
 	c.JSON(http.StatusOK, user)
-}
-
-// describeGeneration adds what the app shows about Generation; the server enforces the limits itself.
-func (h *AuthHandler) describeGeneration(user *models.UserResponse) {
-	settings := h.settings.Current()
-	user.MaxGenerationQuestions = settings.MaxGenerationQuestions
-	user.MaxStudyNotesKB = settings.MaxStudyNotesKB
-	if user.Plan == models.PlanPremium {
-		user.GenerationProvider = h.settings.ProviderName()
-	}
 }
 
 // UpdatePassword handles PUT /users/me/password

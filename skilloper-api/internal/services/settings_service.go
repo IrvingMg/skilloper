@@ -23,6 +23,8 @@ type SettingsService struct {
 	log     *zap.Logger
 	gen     config.GenerationConfig
 	checker ModelChecker
+	// saving lets one Update run at a time, so the model check sees the model it replaces.
+	saving  sync.Mutex
 	mu      sync.RWMutex
 	current models.ServerSettings
 }
@@ -64,9 +66,15 @@ func (s *SettingsService) ModelIn(settings models.ServerSettings) string {
 	return settings.Model
 }
 
-// ProviderName is the Provider's display name, or empty when no API key is set.
-func (s *SettingsService) ProviderName() string {
-	return s.gen.ProviderName()
+// DescribeGeneration adds what the app shows about Generation to a user payload: the limits, and
+// for Premium users the Provider while Generation is available. The server enforces the limits itself.
+func (s *SettingsService) DescribeGeneration(user *models.UserResponse) {
+	settings := s.Current()
+	user.MaxGenerationQuestions = settings.MaxGenerationQuestions
+	user.MaxStudyNotesKB = settings.MaxStudyNotesKB
+	if user.Plan == models.PlanPremium && s.gen.Available() {
+		user.GenerationProvider = s.gen.ProviderName()
+	}
 }
 
 func (s *SettingsService) Response() models.ServerSettingsResponse {
@@ -75,13 +83,14 @@ func (s *SettingsService) Response() models.ServerSettingsResponse {
 
 func (s *SettingsService) toResponse(settings models.ServerSettings) models.ServerSettingsResponse {
 	return models.ServerSettingsResponse{
-		Provider:               s.gen.ProviderDisplayName(),
+		Provider:               s.gen.ProviderName(),
 		Model:                  s.ModelIn(settings),
 		DailyQuestionQuota:     settings.DailyQuestionQuota,
 		MaxGenerationQuestions: settings.MaxGenerationQuestions,
 		MaxStudyNotesKB:        settings.MaxStudyNotesKB,
 		RegistrationMode:       settings.RegistrationMode,
 		InviteExpiryHours:      settings.InviteExpiryHours,
+		GenerationAvailable:    s.gen.Available(),
 	}
 }
 
@@ -127,6 +136,8 @@ func (s *SettingsService) Update(ctx context.Context, adminUsername string, req 
 		}
 	}
 
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	if req.Model != nil {
 		if err := s.checkModel(ctx, *req.Model); err != nil {
 			return nil, err
@@ -172,7 +183,7 @@ func (s *SettingsService) checkModel(ctx context.Context, model string) error {
 	ctx, cancel := context.WithTimeout(ctx, modelCheckTimeout)
 	defer cancel()
 	if err := s.checker.CheckModel(ctx, model); err != nil {
-		return apperrors.NewValidationError("INVALID_MODEL", fmt.Sprintf("%s refused the model %s: %s", s.gen.ProviderDisplayName(), model, err))
+		return apperrors.NewValidationError("INVALID_MODEL", fmt.Sprintf("%s refused the model %s: %s", s.gen.ProviderName(), model, err))
 	}
 	return nil
 }

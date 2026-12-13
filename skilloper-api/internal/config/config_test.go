@@ -294,7 +294,7 @@ func TestGenerationIsAvailableExactlyWhenAKeyIsSet(t *testing.T) {
 	t.Setenv("GENERATION_API_KEY", "")
 	t.Setenv("GENERATION_ENABLED", "true")
 	cfg := parseGenerationConfig()
-	if cfg.Available() || cfg.ProviderName() != "" {
+	if cfg.Available() {
 		t.Errorf("no key, no Generation, even with GENERATION_ENABLED=true: %+v", cfg)
 	}
 

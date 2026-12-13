@@ -10,6 +10,9 @@ class ServerSettings {
   final RegistrationMode registrationMode;
   final int inviteExpiryHours;
 
+  /// False while the server has no Provider API key, so no one can generate.
+  final bool generationAvailable;
+
   const ServerSettings({
     required this.provider,
     required this.model,
@@ -18,6 +21,7 @@ class ServerSettings {
     required this.maxStudyNotesKb,
     required this.registrationMode,
     required this.inviteExpiryHours,
+    required this.generationAvailable,
   });
 
   factory ServerSettings.fromJson(Map<String, dynamic> json) {
@@ -29,6 +33,7 @@ class ServerSettings {
       maxStudyNotesKb: json['max_study_notes_kb'] as int,
       registrationMode: RegistrationMode.fromJson(json['registration_mode']),
       inviteExpiryHours: json['invite_expiry_hours'] as int,
+      generationAvailable: json['generation_available'] as bool,
     );
   }
 }

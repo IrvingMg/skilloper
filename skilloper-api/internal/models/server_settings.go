@@ -47,6 +47,8 @@ type ServerSettingsResponse struct {
 	MaxStudyNotesKB        int    `json:"max_study_notes_kb"`
 	RegistrationMode       string `json:"registration_mode"`
 	InviteExpiryHours      int    `json:"invite_expiry_hours"`
+	// GenerationAvailable is false while no Provider API key is set.
+	GenerationAvailable bool `json:"generation_available"`
 }
 
 // UpdateServerSettingsRequest changes only the fields given.

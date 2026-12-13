@@ -22,6 +22,7 @@ func TestNewServerHasDefaultSettings(t *testing.T) {
 		"max_study_notes_kb":       float64(100),
 		"registration_mode":        "invite",
 		"invite_expiry_hours":      float64(48),
+		"generation_available":     true,
 	}
 	for key, value := range want {
 		if got[key] != value {
@@ -40,6 +41,14 @@ func (a *testAPI) useSmallestPromptCap() {
 func (a *testAPI) changeSettings(changes map[string]any) {
 	a.t.Helper()
 	a.admin().do(http.MethodPatch, settingsPath, changes).expect(http.StatusOK)
+}
+
+func TestSettingsSayGenerationIsUnavailableWithoutAKey(t *testing.T) {
+	api := newTestAPI(t, withoutAPIKey)
+	got := api.admin().do(http.MethodGet, settingsPath, nil).expect(http.StatusOK).json()
+	if got["generation_available"] != false || got["provider"] != "OpenAI" {
+		t.Errorf("expected the Provider named and Generation unavailable: %v", got)
+	}
 }
 
 func TestSettingsRangesAreChecked(t *testing.T) {
