@@ -144,15 +144,6 @@ class _ResultsScreenState extends State<ResultsScreen> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _goHome,
-                icon: const Icon(Icons.home_outlined),
-                label: const Text('Back to Home'),
-                style: OutlinedButton.styleFrom(padding: AppSpacing.verticalLg),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: ElevatedButton.icon(
                 onPressed: _isRetrying ? null : _retryQuiz,
                 icon: _isRetrying
                     ? const SizedBox(
@@ -162,6 +153,15 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       )
                     : const Icon(Icons.replay),
                 label: const Text('Retry Quiz'),
+                style: OutlinedButton.styleFrom(padding: AppSpacing.verticalLg),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _goHome,
+                icon: const Icon(Icons.home_outlined),
+                label: const Text('Back to Home'),
                 style: ElevatedButton.styleFrom(padding: AppSpacing.verticalLg),
               ),
             ),
