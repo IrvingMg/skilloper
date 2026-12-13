@@ -45,7 +45,7 @@ type UserResponse struct {
 	Username string `json:"username"`
 	IsAdmin  bool   `json:"is_admin"`
 	Plan     string `json:"plan"`
-	// GenerationProvider names the Provider in GET /users/me, so the app can say where Study Notes go.
+	// GenerationProvider names the Provider in GET /users/me and at login, so the app can say where Study Notes go.
 	GenerationProvider string    `json:"generation_provider,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }

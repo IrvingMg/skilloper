@@ -313,7 +313,7 @@ curl http://localhost:8080/api/v1/users/me \
   -H "Authorization: Bearer <token>"
 ```
 
-The response includes `plan`, `free` or `premium`, which is always `premium` for admins. When the user is Premium and generation is enabled, it also includes `generation_provider`, the Provider's display name (`OpenAI` or `Anthropic`), so the app can say where Study Notes are sent.
+The response includes `plan`, `free` or `premium`, which is always `premium` for admins. When the user is Premium and generation is enabled, it also includes `generation_provider` (also in the `user` of the `POST /sessions` response), the Provider's display name (`OpenAI` or `Anthropic`), so the app can say where Study Notes are sent.
 
 ### List Users (Admin)
 ```bash

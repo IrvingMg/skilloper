@@ -44,6 +44,22 @@ func TestCurrentUserNamesProviderWhenAllowedToGenerate(t *testing.T) {
 	}
 }
 
+func TestLoginNamesProviderWhenAllowedToGenerate(t *testing.T) {
+	api := newTestAPI(t, func(cfg *config.Config) { cfg.Generation.Provider = config.ProviderAnthropic })
+	api.createUser("granted_user", true)
+	api.createUser("plain_user", false)
+	provider := func(username string) any {
+		user := loginWith(api, username, testPassword).expect(http.StatusCreated).json()["user"].(map[string]any)
+		return user["generation_provider"]
+	}
+	if got := provider("granted_user"); got != "Anthropic" {
+		t.Errorf("expected Anthropic, got %v", got)
+	}
+	if got := provider("plain_user"); got != nil {
+		t.Errorf("users who cannot generate get no provider, got %v", got)
+	}
+}
+
 func TestAdminSetsPlan(t *testing.T) {
 	api := newTestAPI(t)
 	admin := api.admin()

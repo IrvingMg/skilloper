@@ -65,6 +65,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		h.errH.Handle(c, err, "login_user")
 		return
 	}
+	h.nameProvider(&response.User)
 
 	c.JSON(http.StatusCreated, response)
 }
@@ -136,11 +137,15 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		h.errH.Handle(c, err, "get_current_user")
 		return
 	}
+	h.nameProvider(user)
+
+	c.JSON(http.StatusOK, user)
+}
+
+func (h *AuthHandler) nameProvider(user *models.UserResponse) {
 	if user.Plan == models.PlanPremium {
 		user.GenerationProvider = h.generationProvider
 	}
-
-	c.JSON(http.StatusOK, user)
 }
 
 // UpdatePassword handles PUT /users/me/password
