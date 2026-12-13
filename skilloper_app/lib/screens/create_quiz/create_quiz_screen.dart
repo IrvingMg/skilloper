@@ -36,9 +36,6 @@ class CreateQuizScreen extends StatefulWidget {
   /// Pre-filled Draft in create mode (import or generation).
   final DraftQuiz? initialDraft;
 
-  /// Step to open on, when it exists in this wizard.
-  final WizardStep initialStep;
-
   /// Adds the Study Notes step for generating a new quiz.
   final bool generate;
 
@@ -46,7 +43,6 @@ class CreateQuizScreen extends StatefulWidget {
     super.key,
     this.quiz,
     this.initialDraft,
-    this.initialStep = WizardStep.details,
     this.generate = false,
   });
 
@@ -90,7 +86,6 @@ class _CreateQuizScreenState extends State<CreateQuizScreen> {
       WizardStep.questions,
       WizardStep.review,
     ];
-    _currentStep = _steps.indexOf(widget.initialStep).clamp(0, _steps.length);
     if (!_isEditMode) _loadCollections();
   }
 

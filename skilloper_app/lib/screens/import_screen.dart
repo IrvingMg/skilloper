@@ -148,7 +148,6 @@ class _ImportScreenState extends State<ImportScreen> {
         MaterialPageRoute<void>(
           builder: (_) => CreateQuizScreen(
             initialDraft: DraftQuiz.fromDraftJson(draftJson),
-            initialStep: WizardStep.questions,
           ),
         ),
       );
@@ -474,7 +473,7 @@ class _ImportScreenState extends State<ImportScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.upload),
-            label: Text(_isUploading ? 'Checking...' : 'Review Questions'),
+            label: Text(_isUploading ? 'Checking...' : 'Continue'),
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),

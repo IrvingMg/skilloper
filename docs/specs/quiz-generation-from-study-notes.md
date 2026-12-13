@@ -30,7 +30,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 4. As a user importing JSON, I want validation errors in my JSON reported with the same messages as today, so that I can fix the file.
 5. As a user importing JSON, I want the quiz's title, description, type and max options from the file to fill in the Details step, so that I don't type them again.
 6. As a user, I want to edit, delete and reorder imported or generated questions in the wizard exactly as I would hand-built ones, so that every Draft is fully under my control.
-7. As a user, I want to pick an optional collection in the Details step, so that a new quiz lands where it belongs without moving it afterwards.
+7. As a user, I want to pick an optional collection in the Details step, so that a new quiz lands where it belongs without moving it afterwards. See [New Quiz details and collection picker](new-quiz-details-and-collection-picker.md) for the picker and Import opening on Details.
 8. As a user, I want leaving the wizard with unsaved changes to ask me for confirmation, so that I don't lose a Draft by accident.
 9. As a user, I want saving the wizard to be the only thing that creates the quiz, so that nothing appears in my list until I accept it.
 10. As a user who prefers the manual approach, I want the copy-paste prompt on the import help screen to keep working, so that I can still use any LLM chat, even without generation access.
@@ -110,7 +110,7 @@ Admins decide who can generate and can see all users on an Admin → Users scree
 ### Unified creation (ADR 0001)
 
 - `POST /quizzes?dry_run=true` accepts the same inputs as `POST /quizzes` (a multipart file in either import format, or a JSON body), runs the same conversion and validation, and returns `200` with the quiz in the same shape as `GET /quizzes/:id?view=edit`, without an `id`. Nothing is saved.
-- The import screen calls the dry run and opens the wizard with the result as a pre-filled Draft in create mode, never edit mode. Import no longer saves directly.
+- The import screen calls the dry run and opens the wizard with the result as a pre-filled Draft in create mode, never edit mode. Import no longer saves directly. It opens on Details: see [New Quiz details and collection picker](new-quiz-details-and-collection-picker.md).
 - The import endpoint's `title` / `description` / `type` / `max_options` query parameters, which are checked but never applied, are removed.
 - The wizard gets a way to start from a pre-filled Draft (without an `id`) and an optional starting step.
 - Details gains an optional collection picker for all paths. Create accepts a collection ID.
